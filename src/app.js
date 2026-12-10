@@ -3,6 +3,9 @@ import {ABIL, ABIL_ID, PORTRAITS, ALIGN, XP_TABLE, SPELL_AB, ICON_BOOK} from './
 import {rollExpr, d20, takeTrace, MAX_DICE} from './dadi.js';
 import {curlLeaf} from './curl.js';
 import {tag5, r5, prose5} from './entries5.js';
+import {SIZE5, AB5, ABN5, ITEM5, ALIGN5, FEAT5, ATK5, DMG5, PROP5, PROPX5, DMGT5, ABKEY5} from './tabelle5.js';
+import {HB_RARITY_LIST, SCHOOLS, DMG_TYPES, DIE_SIDES, WEAPON_CATS, WEAPON_PROPS, WEAPON_MASTERY, CAST_TIMES, SPELL_RANGES, SPELL_DURATIONS, SPELL_SHAPES, SAVE_ABS, HB_SIZES, HB_TYPES, HB_FEAT_TYPES, HB_ITEM_TYPES, HB_RARITY, HB_DMG, HB_CR, HB_DICE} from './tabelle-hb.js';
+import {AB_ID, MC_PROF, THIRD, FULL_SLOTS, PREP_EXTRA, FIXED_PREP, ASI_LEVELS, ROMAN, RARITIES, INV_CATS, SCHOOL} from './tabelle-regole.js';
 
 /* Grimoire of Heroes — app logic (fifth edition, 2024 rules) */
 (function(){
@@ -32,7 +35,6 @@ const CATS = [
   {id:'backgrounds', t:'Backgrounds'}, {id:'feats', t:'Feats'}, {id:'equipment', t:'Equipment'}, {id:'items', t:'Magic Items'},
   {id:'monsters', t:'Creatures'}, {id:'conditions', t:'Conditions'}, {id:'rules', t:'Rules'}, {id:'features', t:'Class Features'}, {id:'other', t:'Other'}];
 const CAT_NAME = Object.fromEntries(CATS.map(c => [c.id, c.t]));
-const SCHOOL = {A:'Abjuration',C:'Conjuration',D:'Divination',E:'Enchantment',V:'Evocation',I:'Illusion',N:'Necromancy',T:'Transmutation',P:'Psionic'};
 
 function srdEntries(){
   const out = [];
@@ -303,13 +305,9 @@ function subSelect(attrs, cls, cur){
   const list = subsFor(cls), same = n => cur && norm(shortSub(n)) === norm(shortSub(cur));
   return `<select ${attrs}><option value="">${list.length ? '— choose a subclass —' : '— none in the library —'}</option>${list.map(n => `<option value="${esc(shortSub(n))}" ${same(n) ? 'selected' : ''}>${esc(n)}</option>`).join('')}${cur && !list.some(same) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ''}<option value="__custom">Other: type its name…</option></select>`;
 }
-const AB_ID = {strength:'str', dexterity:'dex', constitution:'con', intelligence:'int', wisdom:'wis', charisma:'cha'};
 function mcNeed(cls){ const p = String(clsInfo({class:cls}).prim || ''); return {ids:(p.toLowerCase().match(/[a-z]+/g) || []).map(w => AB_ID[w]).filter(Boolean), any:/ or /i.test(p), text:p}; }
 const mcMeets = (c, cls) => { const r = mcNeed(cls); return !r.ids.length || (r.any ? r.ids.some(a => (c.abilities[a] || 10) >= 13) : r.ids.every(a => (c.abilities[a] || 10) >= 13)); };
 // proficiencies a class grants when it isn't your first one (SRD 5.2.1, Multiclassing)
-const MC_PROF = {Barbarian:'Shields, Martial weapons', Bard:'Light armor, one skill of your choice, one musical instrument', Cleric:'Light and Medium armor, Shields', Druid:'Light armor, Shields',
-  Fighter:'Light and Medium armor, Shields, Martial weapons', Monk:'none', Paladin:'Light and Medium armor, Shields, Martial weapons', Ranger:'Light and Medium armor, Shields, Martial weapons, one skill from the Ranger list',
-  Rogue:"Light armor, one skill from the Rogue list, Thieves' Tools", Sorcerer:'none', Warlock:'Light armor', Wizard:'none'};
 const mcProf = n => MC_PROF[n] ?? clsInfo({class:n}).mcProf ?? '';
 function hdPools(c){
   const m = {}; classList(c).forEach(e => { const d = hdSize(asClass(c, e)); m[d] = (m[d] || 0) + e.level; });
@@ -402,10 +400,8 @@ function acParts(c){
 }
 const getAC = c => Math.max(0, acParts(c).reduce((s, p) => s + p.v, 0));
 
-const THIRD = {3:[2],4:[3],5:[3],6:[3],7:[4,2],8:[4,2],9:[4,2],10:[4,3],11:[4,3],12:[4,3],13:[4,3,2],14:[4,3,2],15:[4,3,2],16:[4,3,3],17:[4,3,3],18:[4,3,3],19:[4,3,3,1],20:[4,3,3,1]};
 const isThird = c => (c.class === 'Fighter' && /eldritch knight/i.test(c.subclass || '')) || (c.class === 'Rogue' && /arcane trickster/i.test(c.subclass || ''));
 const padSlots = a => Array.from({length:9}, (_, i) => a[i] || 0);
-const FULL_SLOTS = [[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
 const FULL_CASTERS = ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard'], HALF_CASTERS = ['Paladin', 'Ranger'];
 // Multiclass Spellcaster: one shared table for every Spellcasting class, Pact Magic kept apart
 function multiSlots(c){
@@ -425,7 +421,6 @@ function multiSlots(c){
   return {type:'none', slots, ...base};
 }
 // Prepared-spell counts for official 2024 classes that are not in the SRD (they arrive as imported or homebrew classes); any other custom class has no table and stays a soft hint.
-const PREP_EXTRA = {Artificer:[2,2,3,4,4,6,6,7,7,9,9,10,10,11,11,12,12,14,14,15]};
 function slotsFor(c){
   if (multi(c).length) return multiSlots(c);
   const pad = padSlots;
@@ -443,7 +438,6 @@ function slotsFor(c){
 const isCaster = c => slotsFor(c).type !== 'none' || (c.spells?.known || []).length > 0;
 /* 2024: Bard, Sorcerer and Warlock (and the Eldritch Knight / Arcane Trickster) only change their prepared list when they level up, so for them every known spell is always prepared.
    Artificer, Cleric, Druid, Paladin, Ranger and Wizard pick the list again after a Long Rest. A mixed multiclass is treated as the daily kind. */
-const FIXED_PREP = ['Bard', 'Sorcerer', 'Warlock'];
 const fixedPrep = c => { const cs = classList(c).map(e => asClass(c, e)).filter(v => slotsFor(v).type !== 'none'); return cs.length > 0 && cs.every(v => FIXED_PREP.includes(v.class) || isThird(v)); };
 const spellLvOf = n => { const o = find(n, 'spells')?.o; return o ? +(o.lv ?? o.level ?? 0) : 1; };
 const isPrepared = (c, n) => spellLvOf(n) === 0 || fixedPrep(c) || (c.spells.prep || []).includes(n);
@@ -617,7 +611,6 @@ const CHAPTERS = [
   {id:'npcs', t:'NPCs', s:'dossiers · groups · reveal', h:'NPC Dossiers'},
 ];
 const BOOKISH = id => id === 'library' || id === 'workshop' || id === 'npcs';
-const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI'];
 
 function render(){ renderShelf(); renderTabs(); renderPage(); }
 const SHELF_MIN = 8;
@@ -801,7 +794,6 @@ const NATIVE = e => e.src === 'SRD' || e.src === 'Quick' || e.src === 'Homebrew'
 const srcTag = e => e && e.src === 'Homebrew' ? '<span class="src brew" title="Made by you in Homebrew">Homebrew</span>' : e ? `<span class="src ${e.src === 'SRD' ? 'srd' : e.src === 'Quick' ? 'quick' : ''}" title="${e.src === 'Quick' ? 'Short table summary written for this tool' : e.src === 'SRD' ? 'System Reference Document 5.2.1 (CC-BY-4.0)' : 'Imported by you'}">${esc(e.src === 'Quick' ? 'Summary' : e.src)}</span>` : '';
 
 /* ---- inventory model: an item keeps its own fields; anything missing is read from the library entry ---- */
-const INV_CATS = ['Weapons', 'Armor & Shields', 'Magic Items', 'Potions & Consumables', 'Adventuring Gear', 'Tools & Kits', 'Ammunition', 'Treasure & Valuables', 'Quest & Misc'];
 /* any category the pack does not know (hand-written files, other tools, old names) lands in a real group, never nowhere */
 const INV_CAT_HINTS = [[/weapon/, 'Weapons'], [/armou?r|shield/, 'Armor & Shields'], [/ammo|ammunition|arrow|bolt|bullet/, 'Ammunition'],
   [/potion|consumable|scroll|poison|elixir/, 'Potions & Consumables'], [/magic|wondrous|\bring|\bwand|\bstaff|\brods?\b/, 'Magic Items'],
@@ -811,7 +803,6 @@ function invCat(x){
   const t = norm(toTxt(x, 80));
   return INV_CATS.find(k => norm(k) === t) || INV_CAT_HINTS.find(([re]) => re.test(t))?.[1] || 'Quest & Misc';
 }
-const RARITIES = ['', 'Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
 function libCat(e){
   if (!e) return '';
   const o = e.o, t = String(o.cat || o.type || '').toLowerCase();
@@ -1503,19 +1494,7 @@ function importPane(){
 
 /* ================================================================== homebrew workshop: your own classes, subclasses, spells… in the same shape as the SRD */
 const BREW_ID = 'homebrew', FREE_BREW = 3;
-const HB_RARITY_LIST = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
-const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
 /* pickers shared by the weapon and spell editors (2024 rules) */
-const DMG_TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
-const DIE_SIDES = [4, 6, 8, 10, 12, 20, 100];
-const WEAPON_CATS = ['Simple Melee', 'Martial Melee', 'Simple Ranged', 'Martial Ranged'];
-const WEAPON_PROPS = ['Ammunition', 'Finesse', 'Heavy', 'Light', 'Loading', 'Reach', 'Thrown', 'Two-Handed', 'Versatile'];
-const WEAPON_MASTERY = ['Cleave', 'Graze', 'Nick', 'Push', 'Sap', 'Slow', 'Topple', 'Vex'];
-const CAST_TIMES = ['Action', 'Bonus Action', 'Reaction', '1 minute', '10 minutes', '1 hour', '8 hours', '12 hours', '24 hours'];
-const SPELL_RANGES = ['Self', 'Touch', '5 feet', '10 feet', '30 feet', '60 feet', '90 feet', '120 feet', '150 feet', '300 feet', '500 feet', '1 mile', 'Sight', 'Unlimited', 'Self (10-foot Emanation)', 'Self (15-foot Cone)', 'Self (30-foot Line)'];
-const SPELL_DURATIONS = ['Instantaneous', '1 round', '1 minute', '10 minutes', '1 hour', '8 hours', '24 hours', '7 days', 'Until dispelled', 'Special'];
-const SPELL_SHAPES = ['Cone', 'Cube', 'Cylinder', 'Emanation', 'Line', 'Sphere'];
-const SAVE_ABS = [['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'], ['int', 'Intelligence'], ['wis', 'Wisdom'], ['cha', 'Charisma']];
 const diceParse = v => { const m = String(v || '').match(/^(\d+)d(\d+)$/i); return m ? {n:+m[1], d:+m[2]} : {n:'', d:''}; };
 const diceStr = (n, d) => { n = parseInt(n, 10); d = parseInt(d, 10); return n > 0 && d > 0 ? `${n}d${d}` : ''; };
 const diceField = (id, label, v) => { const p = diceParse(v);
@@ -1948,14 +1927,6 @@ const ACT_BREW = {
    checkBrew(cat, o) gives errors (the entry can't be used as it is: it is not imported and the editor won't save it)
    and warnings (it works, but probably isn't what you meant), and tidies what it understands ("d10" → 10, "1/4" → 0.25,
    "stealth" → "Stealth"…). */
-const HB_SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
-const HB_TYPES = ['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead'];
-const HB_FEAT_TYPES = ['Origin', 'General', 'Fighting Style', 'Epic Boon'];
-const HB_ITEM_TYPES = ['Wondrous Item', 'Armor', 'Weapon', 'Ring', 'Rod', 'Staff', 'Wand', 'Potion', 'Scroll'];
-const HB_RARITY = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
-const HB_DMG = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
-const HB_CR = [0, 0.125, 0.25, 0.5, ...Array.from({length:30}, (_, i) => i + 1)];
-const HB_DICE = [2, 3, 4, 6, 8, 10, 12, 20, 100];
 // Italian names people write, mapped to the tome's English ones
 const HB_IT = {abiurazione:'Abjuration', invocazione:'Evocation', evocazione:'Conjuration', divinazione:'Divination', ammaliamento:'Enchantment', illusione:'Illusion', necromanzia:'Necromancy', trasmutazione:'Transmutation',
   origine:'Origin', generale:'General', 'stile di combattimento':'Fighting Style', 'dono epico':'Epic Boon',
@@ -2842,14 +2813,7 @@ Equip it from the pack and it joins your attacks as a Longsword with the bonus. 
 /* ================================================================== 5etools JSON → Workshop homebrew
    Turns community 5e JSON (the 5etools format) into the same shapes the Workshop forms write, so an imported
    spell, creature or class can be edited, exported and shared like anything forged by hand. */
-const SIZE5 = {T:'Tiny', S:'Small', M:'Medium', L:'Large', H:'Huge', G:'Gargantuan', V:'Small or Medium'};
-const AB5 = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-const ABN5 = {str:'Strength', dex:'Dexterity', con:'Constitution', int:'Intelligence', wis:'Wisdom', cha:'Charisma'};
-const ITEM5 = {W:'Weapon', M:'Weapon', R:'Weapon', A:'Weapon', AF:'Weapon', LA:'Armor', MA:'Armor', HA:'Armor', S:'Armor', RG:'Ring', RD:'Rod', ST:'Staff', WD:'Wand', P:'Potion', SC:'Scroll'};
-const ALIGN5 = {L:'lawful', N:'neutral', NX:'neutral', NY:'neutral', C:'chaotic', G:'good', E:'evil', U:'unaligned', A:'any alignment'};
 const tc5 = s => String(s).replace(/(^|[\s(/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());   // title case that leaves "Calligrapher's" alone
-const FEAT5 = {O:'Origin', G:'General', FS:'Fighting Style', EB:'Epic Boon'};
-const ATK5 = {mw:'Melee Weapon', rw:'Ranged Weapon', ms:'Melee Spell', rs:'Ranged Spell', m:'Melee', r:'Ranged'};
 /** {@tag text|source|display} → the plain text the Workshop stores; dice stay as "2d6 + 3" so the tome still rolls them. */
 let LINKS5 = false;   // on while text is written for display (class and subclass features): {@spell …}, {@item …}… then stay as "[label](xref:name)" links
 const LINK5 = new Set(['spell', 'item', 'skill', 'creature', 'feat', 'race', 'background', 'class', 'action', 'variantrule', 'sense', 'optfeature', 'deity']);
@@ -2995,9 +2959,6 @@ function fx5(o, pw){
   return Object.keys(f).length ? f : null;
 }
 /* ---- weapons and base items: 5etools codes → the Weapon form's pickers ---- */
-const DMG5 = {P:'Piercing', S:'Slashing', B:'Bludgeoning', N:'Necrotic', R:'Radiant', F:'Fire', C:'Cold', A:'Acid', L:'Lightning', T:'Thunder', O:'Force', Y:'Psychic', I:'Poison'};
-const PROP5 = {A:'Ammunition', F:'Finesse', H:'Heavy', L:'Light', LD:'Loading', R:'Reach', T:'Thrown', '2H':'Two-Handed', V:'Versatile'};
-const PROPX5 = {S:'Special', RLD:'Reload', BF:'Burst fire', AF:'Ammunition (firearm)', OTH:'Other'};
 const ONE5 = new Set(['XPHB', 'XDMG', 'XMM', 'EFA']);   // 2024-rules books (their entries carry no edition field)
 let BASE5 = new Map();   // base items by "name|source", so a magic weapon can borrow its dice from "Longsword|XPHB"
 const base5 = ref => { if (!ref) return null; const [n, src = 'PHB'] = String(ref).split('|'); return BASE5.get(norm(n) + '|' + src.toLowerCase()) || BASE5.get(norm(n)) || null; };
@@ -3044,9 +3005,7 @@ function copy5(f, all){
   const c = f._copy, b = all.find(x => isObj(x) && x !== f && x.name === c.name && x.className === (c.className || f.className) && src5(x.classSource) === src5(c.classSource ?? f.classSource) && (c.level == null || +x.level === +c.level) && (x.subclassShortName || '') === (c.subclassShortName || f.subclassShortName || ''));
   return b ? {...b, ...f, entries:b.entries} : f;
 }
-const DMGT5 = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
 const dmgList5 = s => DMGT5.filter(d => new RegExp('\\b' + d + '\\b', 'i').test(s)).map(tc5);
-const ABKEY5 = {strength:'str', dexterity:'dex', constitution:'con', intelligence:'int', wisdom:'wis', charisma:'cha'};
 /** What a feature gives, read from its text: activation, resistances, immunities, speeds, languages, feats, proficiencies, spells, uses and the save it forces. */
 function grantsOf5(name, entries, spells, noTextSpells){
   const raw = JSON.stringify(entries ?? ''), t = plain5(text5(entries)).replace(/\*\*/g, ''), g = {};
@@ -3714,7 +3673,6 @@ PAGES.encounter = function(c){
 };
 
 /* ================================================================== guided level up */
-const ASI_LEVELS = {Fighter:[4,6,8,12,14,16,19], Rogue:[4,8,10,12,16,19]};
 /* 2024: when the Constitution modifier changes, max HP changes as if it had been that from level 1 (B-022) */
 /* Max HP never drops below 1 per level and damage taken stays the same; what a low Constitution could not take away
    (max kept at the floor, damage beyond 0 HP) is remembered in hp.conAdj, so − then + gives back the same HP (B-026).
