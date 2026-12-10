@@ -464,6 +464,17 @@ function logRoll(label, detail, total, kind){
   toast('🎲 ' + line + (thrown.over && window.Fx?.level?.() !== 'off' ? ` · 3D scene shows only the first ${MAX_DICE} dice (the total counts all of them)` : ''), kind);
   window.Fx?.rollDice?.(thrown);
 }
+// Vassoio dadi (effects/vassoio.js): quando tutti i dadi lanciati a mano sono fermi, il totale entra in cronologia come ogni altro tiro.
+addEventListener('fx:vassoio', e => {
+  const d = e.detail; let total = d.total, kind = '', det = d.parts + (d.mod ? ' ' + fmt(d.mod) : '');
+  if (d.nat != null){   // un solo d20: stesse regole del tiro veloce (affaticamento, 20 e 1 naturali)
+    const exh = -2 * (active()?.exhaustion || 0); total += exh; if (exh) det += ` (${exh} exhaustion)`;
+    kind = d.nat === 20 ? 'crit' : d.nat === 1 ? 'fumble' : ''; total = total + (kind === 'crit' ? ' ✨ natural 20' : kind === 'fumble' ? ' 💀 natural 1' : '');
+  }
+  logRoll(d.expr, det, total, kind);
+});
+const handOn = () => window.Fx?.vassoio?.on?.();
+const handFull = ok => { if (ok === false) toast('The table is full: 12 dice at most'); };
 function testRoll(label, bonus){
   const c = active(); const r = d20(G.adv);
   const exh = -2 * (c?.exhaustion || 0);
@@ -3841,11 +3852,19 @@ const ACT = {
   detail(n){ showDetail(n); },
   detailId(id){ $('#omniList').hidden = true; showEntry(byId(id)); },
   roll(expr, el){ const r = rollExpr(expr); logRoll(el?.closest('.modal')?.querySelector('h2')?.textContent || expr, `${expr} ${r.parts}`, r.total); },
-  die(s){ const ex = num('diceMod'), r = rollExpr(`1d${s}`); const total = r.total + ex;
+  die(s){ if (handOn()){ Fx.vassoio.add(+s, {mod:num('diceMod'), adv:+s === 20 ? G.adv : 0}).then(handFull); return; }   // vassoio: il dado va sul tavolo, lo lanci tu
+    const ex = num('diceMod'), r = rollExpr(`1d${s}`); const total = r.total + ex;
     if (+s === 20){ takeTrace(); return testRoll('d20', ex); }   // il d20 si tira in testRoll: scarta la traccia di questo tiro di prova
     logRoll('d' + s, r.parts + (ex ? ' ' + fmt(ex) : ''), total); },
-  rollExpr(){ const ex = $('#diceExpr').value.trim(); if (!/\d*d\d+/.test(ex)) { toast('Type dice like 2d6+3'); return; } const r = rollExpr(ex); logRoll(ex, r.parts, r.total); },
+  rollExpr(){ const ex = $('#diceExpr').value.trim(); if (!/\d*d\d+/.test(ex)) { toast('Type dice like 2d6+3'); return; }
+    const hp = handOn() && Fx.vassoio.parse(ex); if (hp){ Fx.vassoio.addExpr(hp, num('diceMod')).then(handFull); return; }
+    const r = rollExpr(ex); logRoll(ex, r.parts, r.total); },
   adv(v){ G.adv = G.adv === +v ? 0 : +v; save(); syncTray(); },
+  coin(){ if (handOn()){ Fx.vassoio.add('coin').then(handFull); return; }
+    const heads = Math.random() < .5; logRoll('Coin', `[${heads ? 'Heads' : 'Tails'}]`, heads ? 'Heads' : 'Tails'); },
+  hand(){ const r = window.Fx?.vassoio?.toggle?.(); syncTray();
+    if (r === 'off'){ toast('Turn Effects on in Appearance to throw dice by hand'); return; }
+    toast(r ? '🖐 Hand-thrown dice on: tap a die to put it on the table, then flick it' : 'Hand-thrown dice off'); },
   log(){ modal(`<div class="head"><h2>Roll history</h2><span class="spacer"></span>${closeBtn()}</div><ul class="logList">${G.log.map(l => `<li>${esc(l.line)}</li>`).join('') || '<li class="muted">No rolls yet.</li>'}</ul>`, {label:'Roll history'}); },
   sound(){ G.sound = !G.sound; save(); syncTray(); if (G.sound) rustle(); },
   stepAb(arg){ const [ab, d] = arg.split(':'); let hpN = 0;
@@ -4022,6 +4041,7 @@ function refreshAfterModalAction(){
 function syncTray(){
   $$('[data-act="adv"]').forEach(b => b.setAttribute('aria-pressed', String(G.adv === +b.dataset.arg)));
   $('#soundBtn')?.setAttribute('aria-pressed', String(!!G.sound));
+  $$('[data-act="hand"]').forEach(b => b.setAttribute('aria-pressed', String(!!handOn())));
 }
 
 /* ---- new hero ---- */
@@ -4745,7 +4765,7 @@ const ACT_TICKETS = {
 Object.assign(ACT, ACT_TICKETS);
 
 /* ---- read-only heroes: party members' sheets can be read and rolled, never changed ---- */
-const READ_SAFE = new Set(['spellF','spellBrowse','spellMore','pick','go','prev','next','close','detail','detailId','roll','die','rollExpr','adv','log','sound','rollAb','rollSave','rollSkill','rollInit','rollSpellAtk','attack','gearAttack',
+const READ_SAFE = new Set(['spellF','spellBrowse','spellMore','pick','go','prev','next','close','detail','detailId','roll','die','rollExpr','adv','coin','hand','log','sound','rollAb','rollSave','rollSkill','rollInit','rollSpellAtk','attack','gearAttack',
   'readItem','invCat','addTab','libCat','libPick','importUrl','delPack','wizard','doWizard','duplicate','export','exportAll','copyExport','downloadChar','import','doImport','enter','print','theme','aspetto','retrySave',
   ...Object.keys(ACT_CLOUD)]);
 const blockedFor = (name) => { const c = active(); return c && !isMine(c) && !READ_SAFE.has(name) && !/^(enc|brew|np[A-Z]|tk[A-Z]|ticket$)/.test(name) && !$('#modalBk .acct'); };

@@ -146,11 +146,11 @@ async function layer(opts){
   return L;
 }
 function fit(){
-  const {renderer, cam, canvas} = L, w = innerWidth, h = innerHeight;
+  const {renderer, cam, canvas} = L, box = canvas.getBoundingClientRect(), w = Math.round(box.width) || innerWidth, h = Math.round(box.height) || innerHeight;   // la tela di solito è a tutto schermo; il vassoio la ferma sopra la barra dei dadi
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, L.low ? 1 : 2)); renderer.setSize(w, h, false);
   const pxR = Math.max(34, Math.min(80, Math.min(w, h) * .09)), halfH = (h / 2) / pxR, halfW = (w / 2) / pxR;
   const H = halfH / Math.tan(cam.fov * Math.PI / 360);
-  cam.aspect = w / h; cam.position.set(0, H, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
+  cam.aspect = w / h; cam.position.set(0, H, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   L.arena = {W:halfW * .86, D:halfH * .84, H};
   const s = L.sun.shadow; s.camera.left = -halfW; s.camera.right = halfW; s.camera.top = halfH; s.camera.bottom = -halfH; s.camera.far = 60; s.camera.updateProjectionMatrix(); s.mapSize.set(1024, 1024);
 }
@@ -277,3 +277,6 @@ export const shown = () => L ? L.dice.map(d => d.sides === 4 ? d.want : d.sides 
 
 // quanti dadi dell'ultimo lancio sono modelli GLB (il resto è procedurale), per i test
 export const modelli = () => L ? L.dice.filter(d => d.model).length : 0;
+
+// Attrezzi interni per il vassoio dadi (effects/vassoio.js): stesso layer, stessi dadi e modelli, nessuna logica duplicata.
+export const kit = () => ({layer, build, buildModel, loadModel, paint, shape, fit, MREADY, get L(){ return L; }});
