@@ -386,7 +386,10 @@ function logRoll(label, detail, total, kind, nat){
   const thrown = takeTrace();   // dadi 3D sopra l'interfaccia (spenti se gli effetti sono spenti)
   toast('🎲 ' + line + (thrown.over && window.Fx?.level?.() !== 'off' ? ` · 3D scene shows only the first ${MAX_DICE} dice (the total counts all of them)` : ''), kind);
   window.Fx?.rollDice?.(thrown);
-  if (nat === 20 || nat === 1) window.Fx?.nat?.(nat);   // d20 naturale usato: festa o shake + flash rosso
+  // d20 naturale usato: festa o shake + flash rosso. Un solo d20 (con adv/dis conta il dado tenuto) lo passa il chiamante; con più d20 (2d20, vassoio) si guardano tutti: un 20 qualsiasi fa festa (più 20, più festa), altrimenti un 1 fa shake.
+  const ds = Array.isArray(nat) ? nat : nat === undefined ? thrown.filter(x => x.s === 20).map(x => x.v) : [nat];
+  const n20 = ds.filter(v => v === 20).length;
+  if (n20) window.Fx?.nat?.(20, n20); else if (ds.includes(1)) window.Fx?.nat?.(1);
 }
 // Vassoio dadi (effects/vassoio.js): quando tutti i dadi lanciati a mano sono fermi, il totale entra in cronologia come ogni altro tiro.
 addEventListener('fx:vassoio', e => {
@@ -395,7 +398,7 @@ addEventListener('fx:vassoio', e => {
     const exh = -2 * (active()?.exhaustion || 0); total += exh; if (exh) det += ` (${exh} exhaustion)`;
     kind = d.nat === 20 ? 'crit' : d.nat === 1 ? 'fumble' : ''; total = total + (kind === 'crit' ? ' ✨ natural 20' : kind === 'fumble' ? ' 💀 natural 1' : '');
   }
-  logRoll(d.expr, det, total, kind, d.nat);
+  logRoll(d.expr, det, total, kind, d.nat != null ? d.nat : d.d20s?.length ? d.d20s : undefined);
 });
 const handOn = () => window.Fx?.vassoio?.on?.();
 const handFull = ok => { if (ok === false) toast('The table is full: 12 dice at most'); };

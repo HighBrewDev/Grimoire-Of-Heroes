@@ -122,7 +122,7 @@ export function rollDice(list, opts = {}){
 }
 
 // d20 naturale: 20 = festa, 1 = shake + flash rosso (effects/critico.js, caricato alla prima volta). Spento = niente.
-export const nat = v => { if (level() === 'off' || (v !== 20 && v !== 1)) return Promise.resolve(); return import('./critico.js').then(m => m.nat(v)).catch(err => console.warn('effetto d20 non disponibile', err)); };
+export const nat = (v, n) => { if (level() === 'off' || (v !== 20 && v !== 1)) return Promise.resolve(); return import('./critico.js').then(m => m.nat(v, n)).catch(err => console.warn('effetto d20 non disponibile', err)); };
 
 let bound = new WeakSet();
 function bindCover(){
