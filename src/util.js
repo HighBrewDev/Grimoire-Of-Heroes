@@ -13,3 +13,5 @@ export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)')
 export const act = (name, arg, label, cls = 'sb', extra = '') =>
   `<button type="button" class="${cls}" data-act="${name}"${arg !== undefined ? ` data-arg="${esc(arg)}"` : ''} ${extra}>${label}</button>`;
 export const xref = (name, label) => `<button type="button" class="xref" data-act="detail" data-arg="${esc(name)}">${esc(label || name)}</button>`;
+export const toTxt = (x, max = 200) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '').slice(0, max);
+export const txt5 = v => typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : '';
