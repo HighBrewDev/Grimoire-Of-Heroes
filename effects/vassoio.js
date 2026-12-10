@@ -21,7 +21,8 @@ function apri(o){
     const world = new CANNON.World({gravity:new CANNON.Vec3(0, -42, 0)});
     world.allowSleep = true; world.defaultContactMaterial.friction = .32; world.defaultContactMaterial.restitution = .38;
     V = {L, THREE, CANNON, world, walls:[], dice:[], items:[], round:0, fired:0, ptr:null, agit:0, raf:0, last:0, mod:{box:0, expr:0}, barH:0, ids:0,
-      overlay:matchMedia('(pointer:coarse)').matches, still:matchMedia('(prefers-reduced-motion:reduce)').matches, ray:new THREE.Raycaster(), css0:L.canvas.style.cssText};
+      overlay:matchMedia('(pointer:coarse)').matches, S:matchMedia('(pointer:coarse)').matches ? 1 : .6,   // scala dei dadi: sul PC più piccoli del raggio-1 dei modelli, a telefono come prima (serve al dito)
+      still:matchMedia('(prefers-reduced-motion:reduce)').matches, ray:new THREE.Raycaster(), css0:L.canvas.style.cssText};
     dom(); posiziona(); L.active = true;
     V.ev = [[window, 'resize', posiziona], [window, 'orientationchange', posiziona], [window, 'keydown', e => { if (e.key === 'Escape') chiudi(); }]];
     if (V.overlay) V.ev.push([L.canvas, 'pointerdown', giu], [L.canvas, 'pointermove', muovi], [L.canvas, 'pointerup', su], [L.canvas, 'pointercancel', su]);
@@ -72,7 +73,7 @@ function posiziona(){
   c.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:${h}px;pointer-events:${V.overlay ? 'auto' : 'none'};z-index:70;opacity:1;touch-action:none`;
   if (V.back) V.back.style.bottom = th + 'px';
   K.fit(); muri(); riordina();
-  for (const d of V.dice) if (d.body){ const b = d.body, {W, D} = L.arena; b.position.x = clamp(b.position.x, -W + 1, W - 1); b.position.z = clamp(b.position.z, -D + 1, D - 1); b.wakeUp(); }
+  for (const d of V.dice) if (d.body){ const b = d.body, {W, D} = L.arena; b.position.x = clamp(b.position.x, -W + V.S + .2, W - V.S - .2); b.position.z = clamp(b.position.z, -D + V.S + .2, D - V.S - .2); b.wakeUp(); }
   disegna(true);
 }
 function muri(){
@@ -88,6 +89,7 @@ function crea(sides, tens){
   const m = !L.low && K.MREADY[sides === 100 ? (tens ? 100 : 10) : sides], d = m ? K.buildModel(sides, tens) : K.build(sides, tens);
   if (!d.model) K.paint(d); return d;
 }
+const crea1 = (sides, tens) => { const d = crea(sides, tens); d.mesh.scale.setScalar(V.S); return d; };
 export async function aggiungi(sides, o = {}){
   const adv = sides === 20 && o.adv ? Math.sign(o.adv) : 0, n = sides === 100 || adv ? 2 : 1;
   if ((V ? V.dice.length : 0) + n > MAXD) return false;
@@ -98,7 +100,7 @@ export async function aggiungi(sides, o = {}){
   if (o.mod != null) V.mod.box = o.mod; if (o.plus) V.mod.expr += o.plus;
   const it = {id:++V.ids, sides, adv, dice:[]};
   for (let k = 0; k < n; k++){
-    const d = crea(sides, sides === 100 && k === 0); d.item = it; d.fase = 'attesa'; d.val = null; d.nudge = 0;
+    const d = crea1(sides, sides === 100 && k === 0); d.item = it; d.fase = 'attesa'; d.val = null; d.nudge = 0;
     d.mesh.quaternion.setFromEuler(new THREE.Euler(rnd(0, 6.28), rnd(0, 6.28), rnd(0, 6.28)));
     d.mesh.position.set(rnd(-1, 1), 5, V.L.arena.D * .9);   // entra dall'alto, poi si posa sul suo posto
     L.scene.add(d.mesh); it.dice.push(d); V.dice.push(d);
@@ -106,8 +108,8 @@ export async function aggiungi(sides, o = {}){
   V.items.push(it); V.risultato = null; riordina(); testo(); sveglia(); return true;
 }
 function riordina(){   // posti dei dadi in attesa: file in basso, da sinistra a destra
-  const {W, D} = V.L.arena, wait = V.dice.filter(d => d.fase === 'attesa'), per = Math.max(1, Math.floor((2 * (W - 1)) / 2.3)), cols = Math.min(per, wait.length) || 1;
-  wait.forEach((d, i) => { const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, wait.length - r * per); d.sx = (c - (inRow - 1) / 2) * Math.min(2.4, 2 * (W - 1.2) / Math.max(1, inRow - 1 || 1)); d.sz = D * .78 - r * 2.2; });
+  const {W, D} = V.L.arena, S = V.S, pitch = 2.3 * S + .5, wait = V.dice.filter(d => d.fase === 'attesa'), per = Math.max(1, Math.floor((2 * (W - S - .2)) / pitch));
+  wait.forEach((d, i) => { const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, wait.length - r * per); d.sx = (c - (inRow - 1) / 2) * pitch; d.sz = D * .78 - r * (2.2 * S + .4); });
 }
 export function annulla(){
   if (!V || !V.items.length) return;
@@ -121,7 +123,7 @@ function lancio(d, vx, vz, energy){
   const {CANNON, world, L} = V, p = d.mesh.position, q = d.mesh.quaternion, sh = d.sh;
   if (d.body) world.removeBody(d.body);
   const b = new CANNON.Body({mass:1, sleepSpeedLimit:.9, sleepTimeLimit:.25, linearDamping:.04, angularDamping:.12});
-  b.addShape(new CANNON.ConvexPolyhedron({vertices:sh.V.map(v => new CANNON.Vec3(...v)), faces:sh.F.map(f => f.idx.slice())}));
+  b.addShape(new CANNON.ConvexPolyhedron({vertices:sh.V.map(v => new CANNON.Vec3(v[0] * V.S, v[1] * V.S, v[2] * V.S)), faces:sh.F.map(f => f.idx.slice())}));   // il corpo ha la stessa scala del modello
   b.position.set(p.x, Math.max(p.y, 1.4), p.z); b.quaternion.set(q.x, q.y, q.z, q.w);
   b.velocity.set(vx, rnd(2, 5), vz);
   const k = 7 + 20 * energy;   // più li agiti, più girano
@@ -149,7 +151,7 @@ function raggio(e){
 }
 function presa(e){
   const ray = raggio(e); if (!ray) return null;
-  const R = e.pointerType === 'mouse' ? 1.2 : 1.6; let best = null, bt = 1e9;
+  const R = (e.pointerType === 'mouse' ? 1.25 : 1.65) * V.S; let best = null, bt = 1e9;
   for (const d of V.dice){
     const p = d.mesh.position, ox = p.x - ray.origin.x, oy = p.y - ray.origin.y, oz = p.z - ray.origin.z, t = ox * ray.direction.x + oy * ray.direction.y + oz * ray.direction.z;
     if (t < 0) continue;
@@ -160,8 +162,8 @@ function presa(e){
 }
 function punto(e){   // dove sta il puntatore sul piano a mezz'aria in cui si tengono i dadi
   const ray = raggio(e); if (!ray) return null;
-  const t = (HOLD_Y - ray.origin.y) / ray.direction.y, {W, D} = V.L.arena;
-  return {x:clamp(ray.origin.x + ray.direction.x * t, -W + 1.1, W - 1.1), z:clamp(ray.origin.z + ray.direction.z * t, -D + 1.1, D - 1.1)};
+  const t = (HOLD_Y - ray.origin.y) / ray.direction.y;
+  return {x:ray.origin.x + ray.direction.x * t, z:ray.origin.z + ray.direction.z * t};
 }
 const fuori = e => !V.overlay && e.target.closest?.('.vsBar, .tray, .modalBk, .coverBk, .toast, #toast');
 function giu(e){
@@ -169,9 +171,16 @@ function giu(e){
   const d = presa(e); if (!d) return;
   e.preventDefault(); e.stopPropagation();
   if (!V.overlay){ const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', stop, {capture:true, once:true}); setTimeout(() => removeEventListener('click', stop, {capture:true}), 500); }
-  if (d.body){ V.world.removeBody(d.body); d.body = null; }
-  d.fase = 'mano'; d.val = null; d.item.pronto = false; V.risultato = null; V.round++; testo();
-  const pt = punto(e) || {x:d.mesh.position.x, z:d.mesh.position.z};
+  // un clic prende tutto il gruppo di dadi che stanno nello stesso posto (tutti quelli in attesa, o tutti quelli fermi): seguono insieme il puntatore, a grappolo.
+  // Maiusc (mouse) o un dado ancora in volo prende solo quello.
+  const S = V.S, pos = d.mesh.position, grp = e.shiftKey || d.fase === 'volo' ? [d] : [d, ...V.dice.filter(x => x !== d && x.fase === d.fase).sort((a, b) => a.mesh.position.distanceTo(pos) - b.mesh.position.distanceTo(pos))];
+  grp.forEach((x, k) => {
+    if (x.body){ V.world.removeBody(x.body); x.body = null; }
+    const a = k <= 6 ? (k - 1) / 6 * Math.PI * 2 : (k - 7) / 6 * Math.PI * 2 + .5, r = k === 0 ? 0 : k <= 6 ? 2.4 * S : 4.6 * S;
+    x.ox = Math.cos(a) * r; x.oz = Math.sin(a) * r; x.fase = 'mano'; x.val = null; x.item.pronto = false;
+  });
+  V.risultato = null; V.round++; testo();
+  const pt = punto(e) || {x:pos.x, z:pos.z};
   V.ptr = {id:e.pointerId, d, x0:e.clientX, y0:e.clientY, t0:performance.now(), moved:false, s:[{t:performance.now(), x:pt.x, z:pt.z}], tx:pt.x, tz:pt.z, px:pt.x, pz:pt.z};
   try { if (V.overlay) V.L.canvas.setPointerCapture(e.pointerId); } catch (err) {}
   sveglia();
@@ -187,7 +196,7 @@ function muovi(e){
 }
 function su(e){
   if (!V || !V.ptr || e.pointerId !== V.ptr.id) return;
-  const P = V.ptr, d = P.d, now = performance.now(); V.ptr = null; document.documentElement.classList.remove('vsGrab');
+  const P = V.ptr, now = performance.now(); V.ptr = null; document.documentElement.classList.remove('vsGrab');
   const s = P.s.filter(a => now - a.t < 120); let vx = 0, vz = 0;
   if (s.length > 1){ const a = s[0], b = s[s.length - 1], dt = (b.t - a.t) / 1000; if (dt > .02){ vx = (b.x - a.x) / dt; vz = (b.z - a.z) / dt; } }
   const sp = Math.hypot(vx, vz), energy = clamp((V.agit - 5) / 18, 0, 1), tap = !P.moved && now - P.t0 < 350;
@@ -195,8 +204,9 @@ function su(e){
     let speed, dx, dz;
     if (tap || sp < 1){ const a = rnd(-.3, .3); dx = Math.sin(a); dz = -Math.cos(a); speed = VMIN * rnd(1, 1.25); }   // un tocco: spinta di partenza verso l'alto dello schermo
     else { dx = vx / sp; dz = vz / sp; speed = clamp(sp * .9, VMIN, VMAX); }
-    speed *= 1 + .35 * energy; lancio(d, dx * speed, dz * speed, energy);
-  } else lancio(d, 0, 0, 0);   // trascinato piano e lasciato: cade dov'è
+    speed *= 1 + .35 * energy;
+    for (const x of V.dice.filter(x => x.fase === 'mano')) lancio(x, dx * speed + rnd(-1.2, 1.2), dz * speed + rnd(-1.2, 1.2), energy);   // ognuno con un filo di scarto, come in una manciata
+  } else for (const x of V.dice.filter(x => x.fase === 'mano')) lancio(x, 0, 0, 0);   // trascinati piano e lasciati: cadono dov'erano
   V.risultato = null; testo(); sveglia();
 }
 
@@ -272,7 +282,8 @@ function tick(now){
       if (!V.still){ q.premultiply(spinY(THREE, dt * .9)); vivo = true; } else if (Math.abs(gx) + Math.abs(gz) + Math.abs(gy) > .02) vivo = true;
     } else if (d.fase === 'mano'){
       const P = V.ptr; if (!P){ lancio(d, 0, 0, 0); continue; }
-      const kk = 1 - Math.exp(-dt * 18); p.x += (P.tx - p.x) * kk; p.z += (P.tz - p.z) * kk; p.y += (HOLD_Y - p.y) * kk;
+      const {W, D} = L.arena, m = V.S + .25, tx = clamp(P.tx + (d.ox || 0), -W + m, W - m), tz = clamp(P.tz + (d.oz || 0), -D + m, D - m);   // la mano non esce dal tavolo
+      const kk = 1 - Math.exp(-dt * 18); p.x += (tx - p.x) * kk; p.z += (tz - p.z) * kk; p.y += (HOLD_Y - p.y) * kk;
       const sp = Math.hypot(P.vx || 0, P.vz || 0);   // mentre lo muovi gira nel verso del movimento, più forte se lo agiti
       if (sp > .3) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(P.vz, 0, -P.vx).normalize(), Math.min(sp, 40) * dt * .35));
       q.premultiply(spinY(THREE, dt * 1.2)); vivo = true;
@@ -299,6 +310,6 @@ function disegna(){ if (V) V.L.renderer.render(V.L.scene, V.L.cam); }
 export function stato(){
   if (!V) return {aperto:false, dice:[]};
   const {L, THREE} = V, r = L.canvas.getBoundingClientRect(), f = formula();
-  return {aperto:true, overlay:V.overlay, arena:{...L.arena}, formula:f.expr, risultato:V.risultato, canvas:{x:r.left, y:r.top, w:r.width, h:r.height}, round:V.round, fired:V.fired,
+  return {aperto:true, overlay:V.overlay, arena:{...L.arena}, formula:f.expr, risultato:V.risultato, canvas:{x:r.left, y:r.top, w:r.width, h:r.height}, round:V.round, fired:V.fired, scala:V.S,
     dice:V.dice.map(d => { const v = d.mesh.position.clone().project(L.cam); return {sides:d.sides, fase:d.fase, val:d.val, model:!!d.model, x:d.mesh.position.x, y:d.mesh.position.y, z:d.mesh.position.z, sx:r.left + (v.x + 1) / 2 * r.width, sy:r.top + (1 - v.y) / 2 * r.height}; })};
 }
