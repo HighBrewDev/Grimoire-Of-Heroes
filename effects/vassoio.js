@@ -5,8 +5,9 @@
 // Quando tutti i dadi sono fermi e nessuno aspetta, parte l'evento window 'fx:vassoio' con {expr, parts, total, mod, nat, coins}.
 import {kit} from './dice3d.js';
 import {creaMoneta, COIN_UP} from './moneta.js';
+import {FIS, mondo, muri as muriMondo, corpo, velocitaIniziale, agitazione, rimbalzo, colpetto, faccia} from './fisica.js';
 
-const MAXD = 12, HOLD_Y = 2.3, VMIN = 11, VMAX = 30;
+const MAXD = 12, HOLD_Y = 2.3, {VMIN, VMAX} = FIS;
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 let K = null, V = null, aprendo = null;
 
@@ -18,9 +19,8 @@ function apri(o){
   return aprendo || (aprendo = (async () => {
     K = kit(); const L = await K.layer({low:!!o.low}), {THREE, CANNON} = L;
     L.token++; cancelAnimationFrame(L.raf); for (const d of L.dice) L.scene.remove(d.mesh); L.dice = [];   // chiude un eventuale lancio normale in corso
-    const world = new CANNON.World({gravity:new CANNON.Vec3(0, -42, 0)});
-    world.allowSleep = true; world.defaultContactMaterial.friction = .32; world.defaultContactMaterial.restitution = .38;
-    V = {L, THREE, CANNON, world, walls:[], dice:[], items:[], round:0, fired:0, ptr:null, agit:0, raf:0, last:0, mod:{box:0, expr:0}, barH:0, ids:0,
+    const {world, muri} = mondo(CANNON, L.arena || {W:50, D:50});
+    V = {L, THREE, CANNON, world, walls:muri, dice:[], items:[], round:0, fired:0, ptr:null, agit:0, raf:0, last:0, mod:{box:0, expr:0}, barH:0, ids:0,
       overlay:matchMedia('(pointer:coarse)').matches, S:matchMedia('(pointer:coarse)').matches ? 1 : .6,   // scala dei dadi: sul PC più piccoli del raggio-1 dei modelli, a telefono come prima (serve al dito)
       still:matchMedia('(prefers-reduced-motion:reduce)').matches, ray:new THREE.Raycaster(), css0:L.canvas.style.cssText};
     dom(); posiziona(); L.active = true;
@@ -76,11 +76,7 @@ function posiziona(){
   for (const d of V.dice) if (d.body){ const b = d.body, {W, D} = L.arena; b.position.x = clamp(b.position.x, -W + V.S + .2, W - V.S - .2); b.position.z = clamp(b.position.z, -D + V.S + .2, D - V.S - .2); b.wakeUp(); }
   disegna(true);
 }
-function muri(){
-  const {world, CANNON, L} = V, {W, D} = L.arena; for (const b of V.walls) world.removeBody(b); V.walls = [];
-  const wall = (n, p) => { const b = new CANNON.Body({mass:0}); b.addShape(new CANNON.Plane()); b.quaternion.setFromVectors(new CANNON.Vec3(0, 0, 1), new CANNON.Vec3(...n)); b.position.set(...p); world.addBody(b); V.walls.push(b); };
-  wall([0, 1, 0], [0, 0, 0]); wall([0, -1, 0], [0, 9, 0]); wall([1, 0, 0], [-W, 0, 0]); wall([-1, 0, 0], [W, 0, 0]); wall([0, 0, 1], [0, 0, -D]); wall([0, 0, -1], [0, 0, D]);
-}
+function muri(){ const m = {world:V.world, muri:V.walls}; muriMondo(V.CANNON, m, V.L.arena); V.walls = m.muri; }
 
 /* ---------- dadi sul tavolo ---------- */
 function crea(sides, tens){
@@ -120,15 +116,10 @@ export function annulla(){
 
 /* ---------- lancio ---------- */
 function lancio(d, vx, vz, energy){
-  const {CANNON, world, L} = V, p = d.mesh.position, q = d.mesh.quaternion, sh = d.sh;
+  const {CANNON, world} = V;
   if (d.body) world.removeBody(d.body);
-  const b = new CANNON.Body({mass:1, sleepSpeedLimit:.9, sleepTimeLimit:.25, linearDamping:.04, angularDamping:.12});
-  b.addShape(new CANNON.ConvexPolyhedron({vertices:sh.V.map(v => new CANNON.Vec3(v[0] * V.S, v[1] * V.S, v[2] * V.S)), faces:sh.F.map(f => f.idx.slice())}));   // il corpo ha la stessa scala del modello
-  b.position.set(p.x, Math.max(p.y, 1.4), p.z); b.quaternion.set(q.x, q.y, q.z, q.w);
-  b.velocity.set(vx, rnd(2, 5), vz);
-  const k = 7 + 20 * energy;   // più li agiti, più girano
-  b.angularVelocity.set(vz * .7 + rnd(-k, k), rnd(-k, k), -vx * .7 + rnd(-k, k));
-  world.defaultContactMaterial.restitution = .38 + .22 * energy;
+  const b = corpo(CANNON, d.sh, V.S, d.mesh.position, d.mesh.quaternion, velocitaIniziale(vx, vz), agitazione(energy), d.coin);   // più li agiti, più girano
+  world.defaultContactMaterial.restitution = rimbalzo(energy);
   world.addBody(b); d.body = b; d.fase = 'volo'; d.val = null; d.t0 = performance.now(); d.nudge = 0; d.item.pronto = false;
 }
 export function lancia(){
@@ -212,17 +203,14 @@ function su(e){
 
 /* ---------- lettura della faccia in alto ---------- */
 function leggi(d){
-  const {THREE} = V, b = d.body, q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w), sh = d.sh;
-  let top = 0, y = -9;
-  if (d.sides === 4) sh.V.forEach((v, m) => { const w = new THREE.Vector3(...v).applyQuaternion(q).y; if (w > y){ y = w; top = m; } });
-  else sh.F.forEach((f, m) => { if (d.coin && m > 1) return; const w = new THREE.Vector3(...f.n).applyQuaternion(q).y; if (w > y){ y = w; top = m; } });   // moneta: contano solo i due cappelli, di taglio resta storta e si rilancia
+  const {THREE} = V, b = d.body, {top, cos} = faccia(d.sh, b.quaternion, d.sides, d.coin), q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
   const val = d.coin ? (top === 0 ? 'T' : 'H') : d.sides === 4 ? (d.model ? d.ex.vv[top] : d.vv[top]) : (d.model ? d.ex.vals[top] : d.vals[top]);
-  return {top, cos:y, val, q};
+  return {top, cos, val, q};
 }
 function ferma(d, now){
   const r = leggi(d);
-  if (r.cos < .985 && d.nudge < 3){   // di taglio, appoggiato su un lato o in bilico: un colpetto e ricade
-    d.nudge++; const b = d.body; b.velocity.set(rnd(-2, 2), 5, rnd(-2, 2)); b.angularVelocity.set(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)); b.wakeUp(); d.t0 = now; return;
+  if (r.cos < FIS.sogliaCos && d.nudge < FIS.colpetti){   // di taglio, appoggiato su un lato o in bilico: un colpetto e ricade
+    colpetto(d.body, d.nudge++); d.t0 = now; return;
   }
   d.val = r.val; d.fase = 'fermo'; d.tf = now; d.a = 0;
   if (d.sides !== 4){   // il numero in alto si raddrizza verso lo schermo (rotazione attorno alla verticale: solo estetica)
