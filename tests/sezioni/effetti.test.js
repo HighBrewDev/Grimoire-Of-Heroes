@@ -35,6 +35,18 @@ module.exports = {sezione:'effetti', test:[
       return (await import('/effects/dice3d.js')).shown(); });
     assert.deepStrictEqual(r, [17, 4, 10, 't6', 'u4']); assert.deepStrictEqual(p.errs, []); await p.close();
   }],
+  ['dadi 3D modello: con effetti pieni i sette dadi sono GLB e mostrano il valore tirato; se il modello manca torna il dado procedurale', async ctx => {
+    const p = await demo(ctx, 'full');
+    const lista = [{s:20, v:20}, {s:12, v:9}, {s:10, v:10}, {s:100, v:100}, {s:8, v:1}, {s:6, v:6}, {s:4, v:3}];
+    const r = await p.evaluate(async l => { await window.__fx.rollDice(l); const m = await import('/effects/dice3d.js'); return [m.modelli(), m.shown()]; }, lista);
+    assert.strictEqual(r[0], 8); assert.deepStrictEqual(r[1], [20, 9, 10, 't10', 'u10', 1, 6, 3]);
+    await p.route('**/effects/dadi/*.glb', rt => rt.abort());
+    const f = await p.evaluate(async () => { const m = await import('/effects/dice3d.js'); await m.rollDice([{s:20, v:7}], {models:true}); return [m.modelli(), m.shown()]; });
+    assert.deepStrictEqual(f, [1, [7]], 'modello già in cache: resta modello'); await p.close();
+    const q = await demo(ctx, 'full'); await q.route('**/effects/dadi/*.glb', rt => rt.abort());
+    const g = await q.evaluate(async () => { await window.__fx.rollDice([{s:20, v:7}, {s:6, v:2}]); const m = await import('/effects/dice3d.js'); return [m.modelli(), m.shown()]; });
+    assert.deepStrictEqual(g, [0, [7, 2]]); assert.deepStrictEqual(q.errs, []); await q.close();
+  }],
   ['dadi 3D: con effetti spenti non nasce nessun layer', async ctx => {
     const p = await demo(ctx, 'off');
     await p.evaluate(() => window.__fx.rollDice([{s:20, v:5}]));

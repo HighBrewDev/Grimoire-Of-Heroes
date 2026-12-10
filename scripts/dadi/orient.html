@@ -1,0 +1,48 @@
+<!doctype html><meta charset=utf-8><body>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const q=new URLSearchParams(location.search), f=q.get('f'), hj=q.get('h'), vals=JSON.parse(q.get('v'));
+const H=await (await fetch(hj)).json();
+const g=await new GLTFLoader().loadAsync(f);
+let glyph; g.scene.traverse(o=>{ if(o.isMesh && o.material.name==='silver') glyph=o; });
+const pos=glyph.geometry.attributes.position, idx=glyph.geometry.index;
+const F=H.F.map(fc=>({n:new THREE.Vector3(...fc.n),c:new THREE.Vector3(...fc.c),u:new THREE.Vector3(...fc.u),v:new THREE.Vector3(...fc.v),g:fc.g&&new THREE.Vector3(...fc.g)}));
+const tri=F.map(()=>[]);
+const P=[0,1,2].map(()=>new THREE.Vector3()), nn=new THREE.Vector3(), cen=new THREE.Vector3();
+for(let k=0;k<idx.count;k+=3){
+  for(let j=0;j<3;j++)P[j].fromBufferAttribute(pos,idx.getX(k+j));
+  nn.subVectors(P[1],P[0]).cross(P[2].clone().sub(P[0])); if(nn.length()<1e-12)continue; nn.normalize();
+  let bi=0,bd=-2; F.forEach((x,j)=>{const d=x.n.dot(nn); if(d>bd){bd=d;bi=j;}}); if(bd<.9)continue;
+  cen.copy(P[0]).add(P[1]).add(P[2]).multiplyScalar(1/3); if(F[bi].n.dot(cen)<.6*F[bi].n.dot(F[bi].c))continue;
+  if(cen.distanceTo(F[bi].g)>.45)continue;
+  tri[bi].push(P.map(p=>[p.clone().sub(F[bi].g).dot(F[bi].u),p.clone().sub(F[bi].g).dot(F[bi].v)]));
+}
+const N=160;
+function moments(img){let m=0,sx=0,sy=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(img[y*N+x]){m++;sx+=x;sy+=y;} const cx=sx/m,cy=sy/m;let r=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(img[y*N+x])r+=(x-cx)**2+(y-cy)**2; return {m,cx,cy,rms:Math.sqrt(r/m)};}
+function mask(cv){const d=cv.getContext('2d').getImageData(0,0,N,N).data,o=new Uint8Array(N*N);for(let i=0;i<N*N;i++)o[i]=d[i*4+3]>128?1:0;return o;}
+const out=[];
+for(let i=0;i<F.length;i++){
+  const val=vals[i]; const T=tri[i]; if(!T.length||val==null){out.push(null);continue;}
+  // maschera glifo (scala provvisoria), poi normalizzata sul raggio quadratico medio
+  let ext=0; T.forEach(t=>t.forEach(p=>{ext=Math.max(ext,Math.abs(p[0]),Math.abs(p[1]));}));
+  const A=document.createElement('canvas');A.width=A.height=N;const a=A.getContext('2d');a.fillStyle='#000';
+  const k0=(N*.45)/ext; T.forEach(t=>{a.beginPath();a.moveTo(N/2+t[0][0]*k0,N/2-t[0][1]*k0);a.lineTo(N/2+t[1][0]*k0,N/2-t[1][1]*k0);a.lineTo(N/2+t[2][0]*k0,N/2-t[2][1]*k0);a.closePath();a.fill();});
+  const mg=mask(A), G=moments(mg);
+  // testo
+  const tx=String(val); const B=document.createElement('canvas');B.width=B.height=N;const b=B.getContext('2d');
+  b.fillStyle='#000';b.font='bold 90px Georgia, serif';b.textAlign='center';b.textBaseline='middle';b.fillText(tx,N/2,N/2);
+  const mt=mask(B), Tm=moments(mt);
+  let best=-1,ba=0;
+  const R=document.createElement('canvas');R.width=R.height=N;const r=R.getContext('2d');
+  const s=G.rms/Tm.rms;
+  for(let ang=0;ang<360;ang+=3){
+    r.clearRect(0,0,N,N);r.save();r.translate(G.cx,G.cy);r.rotate(-ang*Math.PI/180);r.scale(s,s);r.translate(-Tm.cx,-Tm.cy);r.drawImage(B,0,0);r.restore();
+    const mr=mask(R);let inter=0,uni=0;for(let j=0;j<N*N;j++){const x=mr[j],y=mg[j];if(x&&y)inter++;if(x||y)uni++;}
+    const iou=inter/uni; if(iou>best){best=iou;ba=ang;}
+  }
+  out.push({a:ba,iou:+best.toFixed(2)});
+}
+window.RESULT=out;window.DONE=true;
+</script>

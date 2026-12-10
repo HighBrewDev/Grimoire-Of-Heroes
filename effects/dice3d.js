@@ -2,6 +2,8 @@
 // Il risultato lo decide l'app (Math.random in dadi.js): qui il lancio viene simulato in anticipo, si guarda quale faccia finisce sopra
 // e le etichette si scambiano in modo che quella faccia mostri il valore già tirato. Poi il lancio si riproduce in tempo reale.
 // API: rollDice([{s:20, v:14}, {s:6, v:3}, ...], {shadows}) -> Promise<void> alla fine del lancio. Max 12 dadi. d100 = due d10 (decine e unità).
+// Con effetti "full" i dadi sono modelli GLB (effects/dadi/, numeri incisi nella geometria); se un modello non si carica (offline alla prima volta, HTML singolo) quel dado torna a quello procedurale con etichette dipinte.
+// Fisica identica: il corpo rigido resta il poliedro ideale, il modello è solo la "pelle"; il valore voluto si ottiene ruotando il modello con una simmetria del poliedro.
 const libs = () => Promise.all([window.THREE || import('./vendor/three.module.min.js'), window.CANNON || import('./vendor/cannon-es.js')]);
 const SIDES = [4, 6, 8, 10, 12, 20];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -68,6 +70,62 @@ function drawAtlas(sh, labels, vertexLabels, cols, cell){
     } else { const s = String(labels[i]); g.font = `700 ${cell * (s.length > 1 ? .3 : .38)}px Georgia, serif`; g.fillText(s + (s === '6' || s === '9' ? '.' : ''), cx, cy + cell * .02); }
   });
   return {cv, cols, rows};
+}
+
+/* ---------- modelli GLB (effects/dadi/dado-dN.glb: sistema di riferimento = poliedro di shape(), raggio 1) ---------- */
+const MODELS = {}, MREADY = {};   // MODELS: promesse, MREADY: modello pronto per numero di facce (4, 6, 8, 10, 12, 20, 100)
+const GLB_TYPES = {5120:['getInt8', 1], 5121:['getUint8', 1], 5122:['getInt16', 2], 5123:['getUint16', 2], 5125:['getUint32', 4], 5126:['getFloat32', 4]}, GLB_N = {SCALAR:1, VEC2:2, VEC3:3, VEC4:4};
+function parseGlb(THREE, buf){
+  const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('glb');
+  let off = 12, json, bin;
+  while (off < buf.byteLength){ const n = dv.getUint32(off, true), t = dv.getUint32(off + 4, true), c = buf.slice(off + 8, off + 8 + n);
+    if (t === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(c)); else if (t === 0x004E4942) bin = c; off += 8 + n; }
+  const bd = new DataView(bin);
+  const read = i => {   // accessor -> Float32Array (interi normalizzati riportati a -1..1) o Uint32Array (indici)
+    const a = json.accessors[i], v = json.bufferViews[a.bufferView], [get, sz] = GLB_TYPES[a.componentType], n = GLB_N[a.type], stride = v.byteStride || sz * n;
+    const idx = a.componentType === 5123 || a.componentType === 5125 || a.componentType === 5121, out = idx && a.type === 'SCALAR' ? new Uint32Array(a.count) : new Float32Array(a.count * n);
+    const div = a.normalized ? ({5120:127, 5122:32767, 5121:255, 5123:65535})[a.componentType] : 1;
+    for (let k = 0; k < a.count; k++) for (let c = 0; c < n; c++) out[k * n + c] = bd[get]((v.byteOffset || 0) + (a.byteOffset || 0) + k * stride + c * sz, true) / div;
+    return out;
+  };
+  const parent = {}; json.nodes.forEach((nd, i) => (nd.children || []).forEach(c => { parent[c] = i; }));
+  const world = i => { const nd = json.nodes[i], m = new THREE.Matrix4().compose(new THREE.Vector3(...(nd.translation || [0, 0, 0])), new THREE.Quaternion(...(nd.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(nd.scale || [1, 1, 1])));
+    return parent[i] !== undefined ? world(parent[i]).multiply(m) : m; };
+  const parts = [];
+  json.nodes.forEach((nd, i) => { if (nd.mesh === undefined) return; const M = world(i);
+    for (const pr of json.meshes[nd.mesh].primitives){
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(read(pr.attributes.POSITION), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(read(pr.attributes.NORMAL), 3)); g.setIndex(new THREE.BufferAttribute(read(pr.indices), 1));
+      g.applyMatrix4(M); const mt = json.materials[pr.material];
+      parts.push({geo:g, ink:mt.name === 'ink', color:new THREE.Color(...mt.pbrMetallicRoughness.baseColorFactor.slice(0, 3)), rough:mt.pbrMetallicRoughness.roughnessFactor ?? .5, metal:mt.pbrMetallicRoughness.metallicFactor ?? 0});
+    } });
+  const ex = json.scenes[0].extras.dado; if (!ex || !parts.length) throw new Error('glb extras');
+  parts.forEach(p => { if (!p.ink) p.color.multiplyScalar(.8); p.mat = new THREE.MeshStandardMaterial({color:p.color, roughness:p.rough, metalness:p.metal}); });
+  return {parts, ex};
+}
+function loadModel(THREE, n){
+  if (!MODELS[n]) MODELS[n] = fetch(new URL(`./dadi/dado-d${n}.glb`, import.meta.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(b => (MREADY[n] = parseGlb(THREE, b))).catch(() => { delete MODELS[n]; return null; });
+  return MODELS[n];
+}
+// rotazione (simmetria del poliedro) che porta la faccia a sulla faccia b: base (normale, direzione verso un vertice) -> base, poi si verifica che i vertici tornino sui vertici
+const syms = {};
+function symmetry(THREE, sh, a, b){
+  const key = sh.F.length + ':' + a + ':' + b; if (syms[key]) return syms[key];
+  const V = sh.V.map(v => new THREE.Vector3(...v)), frame = (f, k) => { const n = new THREE.Vector3(...f.n), c = new THREE.Vector3(...f.c), w = V[f.idx[k]].clone().sub(c); w.addScaledVector(n, -w.dot(n)).normalize();
+    return new THREE.Matrix4().makeBasis(n, w, n.clone().cross(w)); };
+  const Fa = frame(sh.F[a], 0), invA = Fa.clone().invert();
+  for (let k = 0; k < sh.F[b].idx.length; k++){
+    const R = frame(sh.F[b], k).multiply(invA);
+    if (V.every(v => { const w = v.clone().applyMatrix4(R); return V.some(x => x.distanceToSquared(w) < 1e-4); })) return (syms[key] = new THREE.Quaternion().setFromRotationMatrix(R));
+  }
+  return (syms[key] = new THREE.Quaternion());   // non dovrebbe succedere: nessuna rotazione
+}
+function buildModel(sides, tens){
+  const {THREE} = L, m = MREADY[sides === 100 ? (tens ? 100 : 10) : sides], sh = shape(sides === 100 ? 10 : sides), inner = new THREE.Group(), mesh = new THREE.Group();
+  for (const p of m.parts){ const me = new THREE.Mesh(p.geo, p.mat); me.castShadow = !L.low && !p.ink; inner.add(me); }
+  mesh.add(inner);
+  return {mesh, inner, model:true, ex:m.ex, sh, sides, tens};
 }
 
 /* ---------- il layer ---------- */
@@ -147,6 +205,20 @@ function settle(dice, last){
   const {THREE} = L;
   dice.forEach((d, i) => {
     const f = last[i], q = new THREE.Quaternion(f[3], f[4], f[5], f[6]), sh = d.sh;
+    if (d.model){   // modello: niente etichette da scambiare, si ruota il modello con una simmetria del poliedro
+      let top = 0, y = -9, from;
+      if (d.sides === 4){
+        sh.V.forEach((v, m) => { const w = new THREE.Vector3(...v).applyQuaternion(q).y; if (w > y) { y = w; top = m; } });
+        const vf = m => sh.F.findIndex(fc => !fc.idx.includes(m));   // al vertice m si associa la faccia opposta (normale = -vertice): stessa simmetria
+        from = vf(d.ex.vv.indexOf(d.want)); top = vf(top); d.topFace = -1;
+      } else {
+        sh.F.forEach((fc, m) => { const w = new THREE.Vector3(...fc.n).applyQuaternion(q).y; if (w > y) { y = w; top = m; } });
+        from = d.ex.vals.indexOf(d.want); if (from < 0) from = top; d.topFace = top;
+      }
+      d.sym = symmetry(THREE, sh, from, top); d.inner.quaternion.copy(d.sym);
+      d.topUp = d.sides === 4 ? null : new THREE.Vector3(...d.ex.up[from]).applyQuaternion(d.sym);
+      return;
+    }
     if (d.sides === 4){
       let top = 0, y = -9; sh.V.forEach((v, m) => { const w = new THREE.Vector3(...v).applyQuaternion(q).y; if (w > y) { y = w; top = m; } });
       const g = d.vv.indexOf(d.want); [d.vv[top], d.vv[g]] = [d.vv[g], d.vv[top]]; d.topFace = -1;
@@ -167,16 +239,20 @@ export async function rollDice(list, opts = {}){
   if (!items.length) return;
   await layer(opts);
   const my = ++L.token, {THREE} = L; L.active = true; fit();
-  for (const d of L.dice) { L.scene.remove(d.mesh); d.mesh.geometry.dispose(); d.tex.dispose(); }
-  L.dice = items.map(it => Object.assign(build(it.s, it.tens), {want:it.want}));
-  items.forEach((it, i) => { const d = L.dice[i]; paint(d); });
+  // modelli GLB solo con effetti "full" e se non disattivati: quelli che non arrivano restano dadi procedurali
+  if (!L.low && opts.models !== false) await Promise.all([...new Set(items.map(it => it.s === 100 ? (it.tens ? 100 : 10) : it.s))].map(n => loadModel(THREE, n)));
+  if (L.token !== my) return;
+  for (const d of L.dice) { L.scene.remove(d.mesh); if (!d.model){ d.mesh.geometry.dispose(); d.tex.dispose(); } }
+  const useM = it => !L.low && opts.models !== false && MREADY[it.s === 100 ? (it.tens ? 100 : 10) : it.s];
+  L.dice = items.map(it => Object.assign(useM(it) ? buildModel(it.s, it.tens) : build(it.s, it.tens), {want:it.want}));
+  L.dice.forEach(d => { if (!d.model) paint(d); });
   const frames = simulate(L.dice); settle(L.dice, frames[frames.length - 1]);
   L.dice.forEach(d => L.scene.add(d.mesh)); cancelAnimationFrame(L.raf); L.canvas.style.opacity = '1';
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches, t0 = performance.now(), total = frames.length / 60 * 1000;
   // alla fine, il numero sopra si raddrizza (rotazione attorno alla verticale: la fisica non cambia, è solo estetica)
   const last = frames[frames.length - 1], yaw = L.dice.map((d, i) => {
     const q = new THREE.Quaternion(last[i][3], last[i][4], last[i][5], last[i][6]); let a = 0;
-    if (d.topFace >= 0){ const up = new THREE.Vector3(...d.sh.F[d.topFace].v).applyQuaternion(q); a = Math.atan2(up.x, -up.z); }   // verso l'alto dello schermo = -z
+    if (d.topFace >= 0){ const up = (d.topUp || new THREE.Vector3(...d.sh.F[d.topFace].v)).clone().applyQuaternion(q); a = Math.atan2(up.x, -up.z); }   // verso l'alto dello schermo = -z
     return a;
   });
   return new Promise(res => {
@@ -198,3 +274,6 @@ export async function rollDice(list, opts = {}){
 }
 // risultato mostrato per ogni dado dell'ultimo lancio, per i test
 export const shown = () => L ? L.dice.map(d => d.sides === 4 ? d.want : d.sides === 100 ? (d.tens ? 't' : 'u') + d.want : d.want) : [];
+
+// quanti dadi dell'ultimo lancio sono modelli GLB (il resto è procedurale), per i test
+export const modelli = () => L ? L.dice.filter(d => d.model).length : 0;
