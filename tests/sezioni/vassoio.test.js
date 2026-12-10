@@ -60,6 +60,24 @@ module.exports = {sezione:'vassoio', test:[
     }
     assert.deepStrictEqual(p.errs, []); await p.close();
   }],
+  ['vassoio: un clic prende tutti i dadi insieme e seguono il mouse a grappolo; Maiusc ne prende uno solo; i dadi sul PC sono piccoli', async ctx => {
+    const p = await demo(ctx);
+    await aggiungi(p, [20], [6], [6], [8]); await p.waitForTimeout(900); await attendi(p);
+    const st = await vs(p, 'stato'); assert.strictEqual(st.scala, .6, 'sul PC i dadi sono più piccoli del modello');
+    const d0 = st.dice[1]; await p.mouse.move(d0.sx, d0.sy); await p.mouse.down(); await p.mouse.move(d0.sx + 60, d0.sy - 120, {steps:4}); await p.waitForTimeout(400);
+    const m = await vs(p, 'stato'); assert.deepStrictEqual(m.dice.map(d => d.fase), ['mano', 'mano', 'mano', 'mano'], 'tutti in mano insieme');
+    const cx = m.dice.reduce((a, d) => a + d.sx, 0) / 4, cy = m.dice.reduce((a, d) => a + d.sy, 0) / 4;
+    assert.ok(Math.hypot(cx - (d0.sx + 60), cy - (d0.sy - 120)) < 90, 'il grappolo sta attorno al puntatore');
+    await p.mouse.up(); await p.mouse.move(5, 5);
+    const d = await risultato(p); assert.notStrictEqual(d, 'TIMEOUT'); const f = await vs(p, 'stato');
+    assert.strictEqual(d.total, somma(f)); assert.ok(f.dice.every(x => x.fase === 'fermo')); assert.strictEqual(f.fired, f.round, 'un solo risultato per tutta la manciata');
+    // Maiusc: solo il dado preso; gli altri restano fermi
+    await attendi(p); const g0 = f.dice[2]; await p.keyboard.down('Shift'); await p.mouse.move(g0.sx, g0.sy); await p.mouse.down();
+    await p.mouse.move(g0.sx + 20, g0.sy - 40, {steps:3}); await p.waitForTimeout(200);
+    assert.deepStrictEqual((await vs(p, 'stato')).dice.map(x => x.fase), ['fermo', 'fermo', 'mano', 'fermo']);
+    await p.mouse.up(); await p.keyboard.up('Shift'); const e = await risultato(p); assert.notStrictEqual(e, 'TIMEOUT');
+    assert.deepStrictEqual(p.errs, []); await p.close();
+  }],
   ['vassoio: un tocco sul dado in attesa lo lancia con la spinta minima', async ctx => {
     const p = await demo(ctx);
     await aggiungi(p, [6]); await p.waitForTimeout(900); await attendi(p);
