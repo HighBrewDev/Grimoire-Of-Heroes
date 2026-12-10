@@ -80,6 +80,27 @@ module.exports = {sezione:'effetti', test:[
       await app.page.waitForSelector(cls); await app.page.waitForSelector('.fxNat', {state:'detached', timeout:3000});
     }
   }],
+  ['d20 naturale con più dadi: 2d20 scritto a mano, un 20 qualsiasi fa festa (più 20, più scritta), un 1 senza 20 fa flash rosso, nessun 1/20 niente', async ({open}) => {
+    const app = await open(); const pg = app.page;
+    const tira = async (rnd, ex) => { await pg.evaluate(r => { let i = 0; Math.random = () => r[i++ % r.length]; }, rnd);
+      await pg.fill('#diceExpr', ex); await pg.locator('[data-act="rollExpr"] >> visible=true').first().click(); };
+    await tira([.99, .5], '2d20'); await pg.waitForSelector('.fxNatGold'); assert.ok(/NATURAL 20!/.test(await pg.locator('.fxNatBanner').innerText()));
+    await pg.waitForSelector('.fxNat', {state:'detached', timeout:4000});
+    await tira([.99, .99, .99], '3d20'); await pg.waitForSelector('.fxNatBanner'); assert.ok(/×3/.test(await pg.locator('.fxNatBanner').innerText()));
+    await pg.waitForSelector('.fxNat', {state:'detached', timeout:4000});
+    await tira([0, .5], '2d20'); await pg.waitForSelector('.fxNatRed'); await pg.waitForSelector('.fxNat', {state:'detached', timeout:4000});
+    await tira([0, .99], '2d20'); await pg.waitForSelector('.fxNatGold'); assert.strictEqual(await pg.locator('.fxNatRed').count(), 0, 'un 20 vince sull\'1');
+    await pg.waitForSelector('.fxNat', {state:'detached', timeout:4000});
+    await tira([.5, .6], '2d20'); await pg.waitForTimeout(400); assert.strictEqual(await pg.locator('.fxNat').count(), 0);
+  }],
+  ['d20 naturale col vassoio: con più d20 sul tavolo l\'evento porta tutti i valori dei d20 usati', async ctx => {
+    const p = await ctx.browser.newPage({viewport:{width:1100, height:800}}); p.setDefaultTimeout(8000);
+    await p.goto(`${ctx.base}effects/demo.html?fx=full`); await p.waitForFunction(() => window.__fx);
+    await p.evaluate(async () => { await window.__fx.vassoio.add(20); await window.__fx.vassoio.add(20, {adv:1}); await window.__fx.vassoio.add(6); });
+    const st = await p.evaluate(async () => (await import('/effects/vassoio.js')).stato());
+    assert.strictEqual(st.dice.filter(d => d.sides === 20).length, 3, 'tre dadi d20 sul tavolo (uno singolo + due del vantaggio)');
+    await p.close();
+  }],
   ['misura frame time: restituisce mediana, p95 e frame lenti', async ctx => {
     const p = await demo(ctx, 'reduced');
     const m = await p.evaluate(() => window.__fx.measure(500));

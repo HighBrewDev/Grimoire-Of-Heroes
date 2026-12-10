@@ -234,11 +234,11 @@ function formula(){
   return {expr, mod};
 }
 function risultato(){
-  V.fired = V.round; const f = formula(), slots = [], coins = []; let tot = 0, nat = null;
+  V.fired = V.round; const f = formula(), slots = [], coins = []; let tot = 0, nat = null; const d20s = [];
   for (const it of V.items){   // le parti seguono l'ordine in cui hai messo i dadi: dadi uguali nella stessa parentesi, d20 con vantaggio e d100 da soli
     const v = valore(it);
     if (it.sides === 'coin'){ coins.push(v); slots.push({t:`[${v}]`}); continue; }
-    tot += v;
+    tot += v; if (it.sides === 20) d20s.push(v);
     if (it.adv) slots.push({t:`[${it.dice.map(d => d.val).join(', ')}] ${it.adv > 0 ? 'adv' : 'dis'}`});
     else if (it.sides === 100) slots.push({t:`[${v}]`});
     else { let g = slots.find(x => x.k === it.sides); if (!g) slots.push(g = {k:it.sides, vs:[]}); g.vs.push(v); }
@@ -249,7 +249,7 @@ function risultato(){
   const total = dice.length ? tot + f.mod + (coins.length ? ' · ' + coins.join(', ') : '') : coins.join(', ');
   V.risultato = {expr:f.expr, parts:parts.join(' '), total};
   testo();
-  dispatchEvent(new CustomEvent('fx:vassoio', {detail:{expr:f.expr, parts:parts.join(' '), total:dice.length && !coins.length ? tot + f.mod : total, mod:f.mod, nat, coins}}));
+  dispatchEvent(new CustomEvent('fx:vassoio', {detail:{expr:f.expr, parts:parts.join(' '), total:dice.length && !coins.length ? tot + f.mod : total, mod:f.mod, nat, coins, d20s}}));
 }
 
 /* ---------- ciclo di disegno ---------- */
