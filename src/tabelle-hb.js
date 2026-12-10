@@ -1,0 +1,21 @@
+// Elenchi fissi del workshop homebrew (scuole, danni, armi, tipi...), usciti da app.js.
+export const HB_RARITY_LIST = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
+export const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
+export const DMG_TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
+export const DIE_SIDES = [4, 6, 8, 10, 12, 20, 100];
+export const WEAPON_CATS = ['Simple Melee', 'Martial Melee', 'Simple Ranged', 'Martial Ranged'];
+export const WEAPON_PROPS = ['Ammunition', 'Finesse', 'Heavy', 'Light', 'Loading', 'Reach', 'Thrown', 'Two-Handed', 'Versatile'];
+export const WEAPON_MASTERY = ['Cleave', 'Graze', 'Nick', 'Push', 'Sap', 'Slow', 'Topple', 'Vex'];
+export const CAST_TIMES = ['Action', 'Bonus Action', 'Reaction', '1 minute', '10 minutes', '1 hour', '8 hours', '12 hours', '24 hours'];
+export const SPELL_RANGES = ['Self', 'Touch', '5 feet', '10 feet', '30 feet', '60 feet', '90 feet', '120 feet', '150 feet', '300 feet', '500 feet', '1 mile', 'Sight', 'Unlimited', 'Self (10-foot Emanation)', 'Self (15-foot Cone)', 'Self (30-foot Line)'];
+export const SPELL_DURATIONS = ['Instantaneous', '1 round', '1 minute', '10 minutes', '1 hour', '8 hours', '24 hours', '7 days', 'Until dispelled', 'Special'];
+export const SPELL_SHAPES = ['Cone', 'Cube', 'Cylinder', 'Emanation', 'Line', 'Sphere'];
+export const SAVE_ABS = [['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'], ['int', 'Intelligence'], ['wis', 'Wisdom'], ['cha', 'Charisma']];
+export const HB_SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+export const HB_TYPES = ['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead'];
+export const HB_FEAT_TYPES = ['Origin', 'General', 'Fighting Style', 'Epic Boon'];
+export const HB_ITEM_TYPES = ['Wondrous Item', 'Armor', 'Weapon', 'Ring', 'Rod', 'Staff', 'Wand', 'Potion', 'Scroll'];
+export const HB_RARITY = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
+export const HB_DMG = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+export const HB_CR = [0, 0.125, 0.25, 0.5, ...Array.from({length:30}, (_, i) => i + 1)];
+export const HB_DICE = [2, 3, 4, 6, 8, 10, 12, 20, 100];
