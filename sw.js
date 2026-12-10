@@ -11,7 +11,7 @@ self.addEventListener('fetch', e => {
   // only the app's own files are cached; Supabase (and any API on the same host) always goes to the network
   const scope = new URL(self.registration.scope);
   const own = url.origin === location.origin && url.pathname.startsWith(scope.pathname) && !/\/(rest|auth|storage)\/v1\//.test(url.pathname);
-  if (req.method !== 'GET' || !own || !(req.mode === 'navigate' || /\.(html|css|js|webmanifest|png)$/.test(url.pathname))) return;
+  if (req.method !== 'GET' || !own || !(req.mode === 'navigate' || /\.(html|css|js|webmanifest|png|glb)$/.test(url.pathname))) return;
   const key = req.mode === 'navigate' ? 'index.html' : req;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(key, {ignoreSearch:req.mode === 'navigate'});
