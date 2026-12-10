@@ -52,6 +52,34 @@ module.exports = {sezione:'effetti', test:[
     await p.evaluate(() => window.__fx.rollDice([{s:20, v:5}]));
     assert.strictEqual(await p.locator('canvas').count(), 0); await p.close();
   }],
+  ['d20 naturale: il 20 fa festa (bagliore + coriandoli), l\'1 shake + flash rosso, gli altri valori niente; tutto sparisce da solo', async ctx => {
+    const p = await demo(ctx, 'full'); await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.evaluate(() => window.__fx.nat(15)); assert.strictEqual(await p.locator('.fxNat').count(), 0);
+    await p.evaluate(() => window.__fx.nat(20));
+    await p.waitForSelector('.fxNatGold'); await p.waitForSelector('canvas.fxNatConfetti');
+    assert.strictEqual(await p.evaluate(() => [...document.querySelectorAll('.fxNat')].every(e => getComputedStyle(e).pointerEvents === 'none')), true, 'non blocca click né scroll');
+    await p.waitForSelector('.fxNat', {state:'detached', timeout:3000});
+    await p.evaluate(() => window.__fx.nat(1));
+    await p.waitForSelector('.fxNatRed');
+    assert.ok(await p.evaluate(() => document.getAnimations().length > 1), 'shake e flash in corso');
+    await p.waitForSelector('.fxNat', {state:'detached', timeout:3000});
+    assert.deepStrictEqual(p.errs, []); await p.close();
+  }],
+  ['d20 naturale: spenti niente, movimento ridotto solo lampo (niente coriandoli)', async ctx => {
+    const o = await demo(ctx, 'off'); await o.evaluate(() => window.__fx.nat(20)); await o.evaluate(() => window.__fx.nat(1));
+    assert.strictEqual(await o.locator('.fxNat').count(), 0); await o.close();
+    const r = await demo(ctx, 'reduced'); await r.emulateMedia({reducedMotion:'reduce'});
+    await r.evaluate(() => window.__fx.nat(20)); await r.waitForSelector('.fxNatGold');
+    assert.strictEqual(await r.locator('canvas.fxNatConfetti').count(), 0); await r.close();
+  }],
+  ['d20 naturale nell\'app: un 1 tirato dalla barra dadi accende il flash rosso, un 20 il bagliore', async ({open}) => {
+    const app = await open();
+    for (const [rnd, cls] of [[0, '.fxNatRed'], [.99, '.fxNatGold']]){
+      await app.page.evaluate(r => { Math.random = () => r; }, rnd);
+      await app.page.locator('.tray [data-act="die"][data-arg="20"] >> visible=true').first().click();
+      await app.page.waitForSelector(cls); await app.page.waitForSelector('.fxNat', {state:'detached', timeout:3000});
+    }
+  }],
   ['misura frame time: restituisce mediana, p95 e frame lenti', async ctx => {
     const p = await demo(ctx, 'reduced');
     const m = await p.evaluate(() => window.__fx.measure(500));

@@ -121,6 +121,9 @@ export function rollDice(list, opts = {}){
   return import('./dice3d.js').then(m => m.rollDice(list, {low:lv === 'reduced', ...opts})).catch(err => { console.warn('dadi 3D non disponibili', err); });
 }
 
+// d20 naturale: 20 = festa, 1 = shake + flash rosso (effects/critico.js, caricato alla prima volta). Spento = niente.
+export const nat = v => { if (level() === 'off' || (v !== 20 && v !== 1)) return Promise.resolve(); return import('./critico.js').then(m => m.nat(v)).catch(err => console.warn('effetto d20 non disponibile', err)); };
+
 let bound = new WeakSet();
 function bindCover(){
   const host = document.getElementById('coverBk');
@@ -138,4 +141,4 @@ export function init(){
   new MutationObserver(check).observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['hidden']});
   check();
 }
-export default {init, level, suggest, transition, measure, rollDice, vassoio};
+export default {init, level, suggest, transition, measure, rollDice, nat, vassoio};

@@ -456,13 +456,14 @@ function benefitCard(c){
 }
 
 /* ================================================================== dice */
-function logRoll(label, detail, total, kind){
+function logRoll(label, detail, total, kind, nat){
   const line = `${label}: ${detail} = ${total}`;
   G.log.unshift({line, kind, t:Date.now()}); G.log = G.log.slice(0, 50);
   const el = $('#diceLast'); if (el){ el.textContent = line; if (!reduceMotion()) el.animate([{transform:'translateX(-6px) rotate(-1deg)', opacity:.3}, {transform:'translateX(3px) rotate(.6deg)', opacity:1, offset:.45}, {transform:'none'}], {duration:420, easing:'ease-out'}); }
   const thrown = takeTrace();   // dadi 3D sopra l'interfaccia (spenti se gli effetti sono spenti)
   toast('🎲 ' + line + (thrown.over && window.Fx?.level?.() !== 'off' ? ` · 3D scene shows only the first ${MAX_DICE} dice (the total counts all of them)` : ''), kind);
   window.Fx?.rollDice?.(thrown);
+  if (nat === 20 || nat === 1) window.Fx?.nat?.(nat);   // d20 naturale usato: festa o shake + flash rosso
 }
 // Vassoio dadi (effects/vassoio.js): quando tutti i dadi lanciati a mano sono fermi, il totale entra in cronologia come ogni altro tiro.
 addEventListener('fx:vassoio', e => {
@@ -471,7 +472,7 @@ addEventListener('fx:vassoio', e => {
     const exh = -2 * (active()?.exhaustion || 0); total += exh; if (exh) det += ` (${exh} exhaustion)`;
     kind = d.nat === 20 ? 'crit' : d.nat === 1 ? 'fumble' : ''; total = total + (kind === 'crit' ? ' ✨ natural 20' : kind === 'fumble' ? ' 💀 natural 1' : '');
   }
-  logRoll(d.expr, det, total, kind);
+  logRoll(d.expr, det, total, kind, d.nat);
 });
 const handOn = () => window.Fx?.vassoio?.on?.();
 const handFull = ok => { if (ok === false) toast('The table is full: 12 dice at most'); };
@@ -480,7 +481,7 @@ function testRoll(label, bonus){
   const exh = -2 * (c?.exhaustion || 0);
   const total = r.nat + bonus + exh;
   const kind = r.nat === 20 ? 'crit' : r.nat === 1 ? 'fumble' : '';
-  logRoll(label, `${r.txt} ${fmt(bonus)}${exh ? ` (${exh} exhaustion)` : ''}`, total + (kind === 'crit' ? ' ✨ natural 20' : kind === 'fumble' ? ' 💀 natural 1' : ''), kind);
+  logRoll(label, `${r.txt} ${fmt(bonus)}${exh ? ` (${exh} exhaustion)` : ''}`, total + (kind === 'crit' ? ' ✨ natural 20' : kind === 'fumble' ? ' 💀 natural 1' : ''), kind, r.nat);
   return r.nat;
 }
 
@@ -3517,7 +3518,7 @@ function concCheck(c, dmg){
   const adv = hasFeat(c, 'War Caster') ? 1 : G.adv;
   const r = d20(adv), b = saveBonus(c, 'con'), exh = -2 * (c.exhaustion || 0), tot = r.nat + b + exh;
   const ok = r.nat !== 1 && tot >= dc;
-  logRoll(`Concentration (${c.conc.n}) DC ${dc}`, `${r.txt} ${fmt(b)}${exh ? ' ' + exh : ''} Con save`, `${tot} · ${ok ? 'holds' : 'broken!'}`, ok ? '' : 'fumble');
+  logRoll(`Concentration (${c.conc.n}) DC ${dc}`, `${r.txt} ${fmt(b)}${exh ? ' ' + exh : ''} Con save`, `${tot} · ${ok ? 'holds' : 'broken!'}`, ok ? '' : 'fumble', r.nat);
   if (!ok) c.conc = null;
 }
 function applyDamage(c, a){
@@ -3815,7 +3816,7 @@ const ACT_EXTRA = {
   encAddCustom(){ const n = $('#enc_cn').value.trim(); if (!n){ toast('Name the combatant.'); return; } const hp = Math.max(1, num('enc_ch'));
     G.enc.list.push({id:uid(), n, init:$('#enc_ci').value === '' ? null : num('enc_ci'), dex:0, hp, max:hp, ac:num('enc_ca') || 10, conds:[]}); encSort(); saveEnc(); renderPage(); },
   encRollOne(id){ const r = G.enc.list.find(x => x.id === id), h = heroOf(r);
-    if (h){ const nat = d20(G.adv).nat; r.init = nat + initBonus(h); logRoll(`${h.name} initiative`, `[${nat}] ${fmt(initBonus(h))}`, r.init); } else { r.init = rollExpr('1d20').total + (r.dex || 0); }
+    if (h){ const nat = d20(G.adv).nat; r.init = nat + initBonus(h); logRoll(`${h.name} initiative`, `[${nat}] ${fmt(initBonus(h))}`, r.init, '', nat); } else { r.init = rollExpr('1d20').total + (r.dex || 0); }
     encSort(); saveEnc(); renderPage(); },
   encRollAll(){ G.enc.list.forEach(r => { const h = heroOf(r); r.init = d20(h ? G.adv : 0).nat + (h ? initBonus(h) : r.dex || 0); }); G.enc.turn = 0; G.enc.round = 1; encSort(); G.enc.turn = 0; saveEnc(); renderPage(); toast('Initiative rolled. Round 1 begins.'); if (G.enc.list[0]) startTurn(G.enc.list[0]); saveEnc(); },
   encSort(){ encSort(); saveEnc(); renderPage(); },
@@ -3895,8 +3896,8 @@ const ACT = {
   toggleCond(n){ mut(c => { const i = c.conditions.indexOf(n); if (i >= 0){ c.conditions.splice(i, 1); if (c.condDur) delete c.condDur[n]; } else c.conditions.push(n); }, false); },
   setDeath(arg){ mut(c => { if (arg === 'reset') { c.death = {s:0, f:0}; return; } const [k, n] = arg.split(':'); c.death[k] = (c.death[k] || 0) === +n ? +n - 1 : +n; }, false); },
   rollDeath(){ const c = active(); const r = 1 + Math.floor(Math.random() * 20);
-    if (r === 20){ c.death = {s:0, f:0}; c.hp.cur = Math.max(1, c.hp.cur); logRoll('Death save', '[20]', '20 · you regain 1 HP!', 'crit'); }
-    else if (r === 1){ c.death.f = Math.min(3, (c.death.f || 0) + 2); logRoll('Death save', '[1]', `two failures (${c.death.f}/3)`, 'fumble'); }
+    if (r === 20){ c.death = {s:0, f:0}; c.hp.cur = Math.max(1, c.hp.cur); logRoll('Death save', '[20]', '20 · you regain 1 HP!', 'crit', 20); }
+    else if (r === 1){ c.death.f = Math.min(3, (c.death.f || 0) + 2); logRoll('Death save', '[1]', `two failures (${c.death.f}/3)`, 'fumble', 1); }
     else if (r >= 10){ c.death.s = Math.min(3, (c.death.s || 0) + 1); logRoll('Death save', `[${r}]`, `success ${c.death.s}/3${c.death.s >= 3 ? ' · stable' : ''}`); }
     else { c.death.f = Math.min(3, (c.death.f || 0) + 1); logRoll('Death save', `[${r}]`, `failure ${c.death.f}/3${c.death.f >= 3 ? ' · the hero has fallen' : ''}`, 'fumble'); }
     save(); renderPage(); },
