@@ -10,7 +10,7 @@ const uv = (m, x, z) => [m.u[0] * x + m.u[1] * z + m.u[2], m.v[0] * x + m.v[1] *
 export const COIN_UP = [[.634, 0, -.773], [-.298, 0, .955]];
 const N = 44, M = 20;   // segmenti della grafica; lati del prisma fisico
 
-function fisica(){
+export function fisica(){
   const {R, H} = COIN, V = [];
   for (const y of [H, -H]) for (let i = 0; i < M; i++){ const a = i / M * Math.PI * 2; V.push([Math.cos(a) * R * .985, y, Math.sin(a) * R * .985]); }
   const F = [{idx:[...Array(M).keys()], n:[0, 1, 0]}, {idx:[...Array(M).keys()].map(i => i + M), n:[0, -1, 0]}];
