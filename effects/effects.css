@@ -32,3 +32,16 @@
 @keyframes fxCard{from{opacity:.35;transform:translateY(16px)}}
 
 @media (prefers-reduced-motion:reduce){ .fxEmbers{display:none} }
+
+/* vassoio dadi (effects/vassoio.js): barra con formula e totale sopra la barra dei dadi, e fondo scuro quando il tavolo copre la pagina (telefono/tablet) */
+.vsBar{position:fixed;left:0;right:0;z-index:75;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;box-sizing:border-box;
+  padding:7px max(14px, env(safe-area-inset-left, 0px));color:var(--gold2, #ecd38a);font-family:var(--f-display, Georgia, serif);
+  background:linear-gradient(180deg,rgba(20,11,6,.9),rgba(34,19,10,.94));border-top:1px solid var(--gold, #c9a24a)}
+.vsRead{flex:1 1 220px;min-width:0;font-size:15px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.vsFormula{font-size:16px}.vsTotal{font-size:22px;font-weight:700;color:#fff3c9}.vsParts{opacity:.8;font-size:14px}
+.vsBtns{display:flex;gap:6px}
+.vsBtns .dbtn{min-height:40px}
+.vsBtns .dbtn:disabled{opacity:.45}
+.vsBack{position:fixed;left:0;right:0;top:0;z-index:69;background:rgba(8,4,2,.5);touch-action:none}
+html.vsGrab,html.vsGrab *{cursor:grab !important}
+@media (max-width:560px){.vsBtns{width:100%}.vsBtns .dbtn{flex:1 1 0;min-height:44px}.vsTotal{font-size:20px}}

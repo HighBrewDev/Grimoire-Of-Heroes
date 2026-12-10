@@ -87,11 +87,37 @@ function tilt(host){
   host.addEventListener('pointermove', on);
 }
 
+// Vassoio dadi (opzionale, effects/vassoio.js): i dadi toccati finiscono sul tavolo e si lanciano a mano. Acceso da un interruttore salvato su questo dispositivo.
+const VKEY = 'grimoire.vassoio';
+let vsMod = null;
+const vsFlag = () => { try { return localStorage.getItem(VKEY) === '1'; } catch (e) { return false; } };
+const vsLoad = () => import('./vassoio.js').then(m => (vsMod = m));
+export const vassoio = {
+  on: () => vsFlag() && level() !== 'off',
+  // true/false = acceso/spento; 'off' = gli effetti sono spenti e il vassoio non può accendersi
+  toggle(){ const on = !vsFlag(); if (on && level() === 'off') return 'off'; try { localStorage.setItem(VKEY, on ? '1' : '0'); } catch (e) {} if (!on) vsMod?.chiudi(); return on; },
+  open: () => !!vsMod?.aperto(),
+  // "2d6+1d4+3" → {dice:[6, 6, 4], plus:3}; null se non si può mettere sul tavolo (dadi sottratti, facce strane, più di 12 dadi)
+  parse(expr){
+    const terms = String(expr).replace(/\s+/g, '').replace(/−/g, '-').match(/[+-]?[^+-]+/g) || [], dice = []; let plus = 0;
+    for (const t0 of terms){
+      const sign = t0[0] === '-' ? -1 : 1, t = t0.replace(/^[+-]/, ''), m = t.match(/^(\d*)d(\d+)$/i);
+      if (m){ const n = +m[1] || 1, f = +m[2]; if (sign < 0 || ![4, 6, 8, 10, 12, 20, 100].includes(f) || n > 12) return null; for (let i = 0; i < n; i++) dice.push(f); }
+      else if (/^\d+$/.test(t)) plus += sign * +t; else return null;
+    }
+    return dice.length && dice.length <= 12 ? {dice, plus} : null;
+  },
+  // sides = 4…100 o 'coin'. o = {mod: modificatore della barra, plus: costante di un'espressione, adv: 1 | -1 per il d20}. Risponde false se il tavolo è pieno.
+  add(sides, o){ return vsLoad().then(m => m.aggiungi(sides, {low:level() === 'reduced', ...o})).catch(err => { console.warn('vassoio dadi non disponibile', err); return false; }); },
+  async addExpr(p, mod){ for (let i = 0; i < p.dice.length; i++) if (!await vassoio.add(p.dice[i], {mod, plus:i ? 0 : p.plus})) return false; return true; },
+};
+
 // Dadi 3D a tutto schermo con fisica. list = [{s:20, v:14}, ...] (facce e valore GIÀ tirato dall'app). Spento = niente; ridotto = leggero.
 export function rollDice(list, opts = {}){
   const lv = level();
   if (lv === 'off' || !list || !list.length) return Promise.resolve();
   if (lv === 'reduced' && matchMedia('(prefers-reduced-motion:reduce)').matches) return Promise.resolve();
+  if (vsMod?.aperto()) vsMod.chiudi();   // un tiro normale prende il posto del tavolo: i dadi del vassoio si ritirano
   return import('./dice3d.js').then(m => m.rollDice(list, {low:lv === 'reduced', ...opts})).catch(err => { console.warn('dadi 3D non disponibili', err); });
 }
 
@@ -112,4 +138,4 @@ export function init(){
   new MutationObserver(check).observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['hidden']});
   check();
 }
-export default {init, level, suggest, transition, measure, rollDice};
+export default {init, level, suggest, transition, measure, rollDice, vassoio};
