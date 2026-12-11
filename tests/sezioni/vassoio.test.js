@@ -156,5 +156,18 @@ module.exports = {sezione:'vassoio', test:[
     await p.locator('.tray [data-act="die"][data-arg="6"]').click();
     await p.waitForFunction(() => /^d6:/.test(document.getElementById('diceLast').textContent)); assert.strictEqual(await p.locator('.vsBar').count(), 0);
     await p.locator('.tray [data-act="coin"]').click(); await p.waitForFunction(() => /^Coin:/.test(document.getElementById('diceLast').textContent));
+    // Adv / Dis: al click escono subito due d20 e conta il dado tenuto (senza Hand: tiro immediato)
+    await p.locator('.tray [data-act="adv"][data-arg="1"]').click();
+    await p.waitForFunction(() => /^d20 advantage:/.test(document.getElementById('diceLast').textContent));
+    let t2 = await p.locator('#diceLast').innerText(); let m = t2.match(/\[(\d+), (\d+)\] adv/); assert.ok(m, t2);
+    await p.locator('.tray [data-act="adv"][data-arg="-1"]').click();
+    await p.waitForFunction(() => /^d20 disadvantage:/.test(document.getElementById('diceLast').textContent));
+    t2 = await p.locator('#diceLast').innerText(); assert.ok(/\[\d+, \d+\] dis/.test(t2), t2);
+    // con Hand: due d20 sul tavolo, un solo elemento adv
+    await p.locator('[data-act="hand"]').click();
+    await p.locator('.tray [data-act="adv"][data-arg="1"]').click();
+    await p.waitForFunction(() => document.querySelector('.vsFormula')?.textContent.includes('d20 adv'));
+    await attendi(p); await p.click('[data-vs="throw"]'); const d2 = await risultato(p); assert.notStrictEqual(d2, 'TIMEOUT');
+    assert.ok(/\[\d+, \d+\] adv/.test(d2.parts), d2.parts);
   }],
 ]};
