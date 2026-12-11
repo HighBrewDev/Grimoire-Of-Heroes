@@ -122,7 +122,7 @@ async function load(){
   G.chars.forEach(c => { c._sig = c._sig ? normSig(c._sig) : sigOf(c); });
   markBase(data?.chars ? raw : null);
   if (noId) try { save(); markBase(localStorage.getItem(heroKey())); } catch (e) {}
-  try { Object.assign(G, JSON.parse(localStorage.getItem(PREF) || '{}')); } catch (e) {}
+  try { Object.assign(G, JSON.parse(localStorage.getItem(PREF) || '{}')); G.adv = 0; } catch (e) {}
   if (!['manual','name','recent'].includes(G.shelfSort)) G.shelfSort = 'manual';
   if (!CHAPTERS.some(c => c.id === G.chapter)) G.chapter = 'hero';
 }
@@ -402,8 +402,8 @@ addEventListener('fx:vassoio', e => {
 });
 const handOn = () => window.Fx?.vassoio?.on?.();
 const handFull = ok => { if (ok === false) toast('The table is full: 12 dice at most'); };
-function testRoll(label, bonus){
-  const c = active(); const r = d20(G.adv);
+function testRoll(label, bonus, adv = G.adv){
+  const c = active(); const r = d20(adv);
   const exh = -2 * (c?.exhaustion || 0);
   const total = r.nat + bonus + exh;
   const kind = r.nat === 20 ? 'crit' : r.nat === 1 ? 'fumble' : '';
@@ -3778,7 +3778,9 @@ const ACT = {
   rollExpr(){ const ex = $('#diceExpr').value.trim(); if (!/\d*d\d+/.test(ex)) { toast('Type dice like 2d6+3'); return; }
     const hp = handOn() && Fx.vassoio.parse(ex); if (hp){ Fx.vassoio.addExpr(hp, num('diceMod')).then(handFull); return; }
     const r = rollExpr(ex); logRoll(ex, r.parts, r.total); },
-  adv(v){ G.adv = G.adv === +v ? 0 : +v; save(); syncTray(); },
+  adv(v){ v = +v < 0 ? -1 : 1;   // Adv/Dis: al click escono subito due d20 (alto = vantaggio, basso = svantaggio)
+    if (handOn()){ Fx.vassoio.add(20, {mod:num('diceMod'), adv:v}).then(handFull); return; }
+    takeTrace(); testRoll('d20 ' + (v > 0 ? 'advantage' : 'disadvantage'), num('diceMod'), v); },
   coin(){ if (handOn()){ Fx.vassoio.add('coin').then(handFull); return; }
     const heads = Math.random() < .5; logRoll('Coin', `[${heads ? 'Heads' : 'Tails'}]`, heads ? 'Heads' : 'Tails'); },
   hand(){ const r = window.Fx?.vassoio?.toggle?.(); syncTray();
@@ -3958,7 +3960,6 @@ function refreshAfterModalAction(){
   else if (G.chapter === 'library' && G.libSel) ACT.libPick(G.libSel);
 }
 function syncTray(){
-  $$('[data-act="adv"]').forEach(b => b.setAttribute('aria-pressed', String(G.adv === +b.dataset.arg)));
   $('#soundBtn')?.setAttribute('aria-pressed', String(!!G.sound));
   $$('[data-act="hand"]').forEach(b => b.setAttribute('aria-pressed', String(!!handOn())));
 }
