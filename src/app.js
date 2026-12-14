@@ -3,6 +3,8 @@ import {ABIL, ABIL_ID, PORTRAITS, ALIGN, XP_TABLE, SPELL_AB, ICON_BOOK} from './
 import {rollExpr, d20, takeTrace, MAX_DICE} from './dadi.js';
 import {curlLeaf} from './curl.js';
 import {servizi} from './servizi.js';
+import {findGear, libCat, libRar, libAtt, ARMORS, WEAPONS, hasWords, wordsOf, baseOf, armorOf, weaponOf, magicPlus, bnd, itemStats, isEq, isLive, itemInfo} from './regole/oggetti.js';
+import {acParts, getAC} from './regole/armatura.js';
 import {srdClass, clsInfo, speciesInfo, bgInfo, hdSize, multi, classList, asClass, hasClass, classLabel, shortSub, subsFor, mcNeed, mcMeets, mcProf, hdPools, hdText, subclassOf} from './regole/classi.js';
 import {SKILLS, skillBonus, saveBonus, hasFeat, initBonus, passive} from './regole/abilita.js';
 import {G, KEY, PREF, sampleChars, isObj, objOr, toNum, LIM, intIn, objList, txtList, hpMax, fixup, INV_CAT_HINTS, invCat} from './stato.js';
@@ -139,72 +141,6 @@ function subSelect(attrs, cls, cur){
   return `<select ${attrs}><option value="">${list.length ? '— choose a subclass —' : '— none in the library —'}</option>${list.map(n => `<option value="${esc(shortSub(n))}" ${same(n) ? 'selected' : ''}>${esc(n)}</option>`).join('')}${cur && !list.some(same) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ''}<option value="__custom">Other: type its name…</option></select>`;
 }
 
-const ARMORS = (SRD.equipment || []).filter(e => e.acb !== undefined);
-const WEAPONS = (SRD.equipment || []).filter(e => e.dmg);
-/* a library name is found as whole words ("Ring of Mind Shielding" is not a Shield), longest name wins */
-const hasWords = (hay, needle) => (' ' + hay + ' ').includes(' ' + needle + ' ');
-const wordsOf = s => norm(s).replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-function baseOf(item, list, shortName){
-  const nm = [item.base, item.n].filter(Boolean).map(wordsOf);
-  for (const n of nm){
-    let best = null;
-    for (const a of list){ const an = wordsOf(shortName(a.n)); if (hasWords(n, an) && (!best || an.length > wordsOf(shortName(best.n)).length)) best = a; }
-    if (best) return best;
-  }
-  return null;
-}
-const armorOf = item => baseOf(item, ARMORS, n => n.replace(/ armor$/i, ''));
-const weaponOf = item => baseOf(item, WEAPONS, n => n);
-/* "+1 Longsword", "Shield +2", "Armor (+1)": the plus is a magic bonus, 1 to 3; nothing else counts */
-const magicPlus = n => { const m = String(n || '').match(/(?:^|[\s(])\+\s?([1-3])(?![\d])/); return m ? +m[1] : 0; };
-const bnd = (v, lo, hi) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? clamp(n, lo, hi) : 0; };
-/* Everything an item does when carried on the body, read from the item first, then from its library entry (homebrew too), then from its name. */
-function itemStats(it){
-  const info = itemInfo(it), o = info.e?.o || {}, ar = armorOf(it), isSh = !!ar && /shield/i.test(ar.n);
-  const hb0 = it.wd || (info.e?.src === 'Homebrew' && o.wd), w = ar || (hb0 && !it.base && !o.base) || (!it.base && !o.base && it.cat && it.cat !== 'Weapons') ? null : weaponOf({n:it.n, base:it.base || (info.e?.src === 'Homebrew' && o.base) || ''}), hb = info.e?.src === 'Homebrew', dm = String(it.wd || (hb && o.wd) || '').trim();
-  const plus = magicPlus(it.n);
-  const wb = it.wb != null ? bnd(it.wb, -3, 10) : hb && o.wb != null ? bnd(o.wb, -3, 10) : (w || dm) ? plus : 0;
-  const acm = it.acm != null ? bnd(it.acm, -5, 10) : hb && o.acm != null ? bnd(o.acm, -5, 10) : ar ? plus : 0;
-  const kind = ar ? (isSh ? 'shield' : 'armor') : (w || dm) ? 'weapon' : '';
-  const equippable = !!kind || !!acm || !!wb || ['Weapons', 'Armor & Shields', 'Magic Items'].includes(info.cat) || info.att;
-  return {info, ar, w, dm, wb, acm, kind, att:info.att, equippable};
-}
-/* equipped: a stored choice wins; armor from older saves was worn unless marked "carried" (worn:false) */
-function isEq(it){
-  if (typeof it.eq === 'boolean') return it.eq;
-  return !!armorOf(it) && it.worn !== false;
-}
-/* equipped and, when the item asks for attunement, attuned: only then does it change anything */
-const isLive = it => isEq(it) && (!itemInfo(it).att || !!it.attuned);
-function acParts(c){
-  const dex = mod(c.abilities.dex), parts = [];
-  let body = null, bodyIt = null, shield = null, bonus = 0;
-  for (const it of c.inventory || []){
-    if (!isLive(it)) continue;
-    const st = itemStats(it);
-    if (st.kind === 'shield'){ if (!shield) shield = {it, st}; }
-    else if (st.kind === 'armor'){ if (!body || st.ar.acb > body.ar.acb){ body = {it, st}; } }
-    else if (st.acm && !/^(ring|cloak) of protection$/.test(norm(it.n)) && norm(it.n) !== 'bracers of defense') parts.push({k:'item', n:it.n, v:st.acm});
-  }
-  const mag = x => x ? x.st.acm : 0;
-  let base;
-  if (body) base = {n:body.it.n, v:body.st.ar.acb + (body.st.ar.dexb ? (body.st.ar.dexmax !== undefined ? Math.min(body.st.ar.dexmax, dex) : dex) : 0), sub:`${body.st.ar.acb}${body.st.ar.dexb ? ` + Dex${body.st.ar.dexmax ? ' (max ' + body.st.ar.dexmax + ')' : ''}` : ''}`};
-  else if (hasClass(c, 'Barbarian')) base = {n:'Unarmored Defense', v:10 + dex + mod(c.abilities.con), sub:'10 + Dex + Con'};
-  else if (hasClass(c, 'Monk') && !shield) base = {n:'Unarmored Defense', v:10 + dex + mod(c.abilities.wis), sub:'10 + Dex + Wis'};
-  else base = {n:'No armor', v:10 + dex, sub:'10 + Dex'};
-  const out = [{k:'base', n:base.n, v:base.v, sub:base.sub}];
-  if (body && mag(body)) out.push({k:'item', n:`${body.it.n}: magic bonus`, v:mag(body)});
-  if (shield) out.push({k:'shield', n:shield.it.n, v:(shield.st.ar.acb || 2) + mag(shield)});
-  const att = (c.inventory || []).filter(it => it.attuned).map(it => norm(it.n));
-  const prot = att.filter(n => /^(ring|cloak) of protection$/.test(n)).length;
-  if (prot) out.push({k:'item', n:'Ring / Cloak of Protection', v:prot});
-  if (att.includes('bracers of defense') && !body && !shield) out.push({k:'item', n:'Bracers of Defense', v:2});
-  out.push(...parts);
-  const adj = clamp(+c.acBonus || 0, -LIM.acb, LIM.acb);
-  if (adj) out.push({k:'adj', n:'AC adjustment', v:adj});
-  return out;
-}
-const getAC = c => Math.max(0, acParts(c).reduce((s, p) => s + p.v, 0));
 
 const isThird = c => (c.class === 'Fighter' && /eldritch knight/i.test(c.subclass || '')) || (c.class === 'Rogue' && /arcane trickster/i.test(c.subclass || ''));
 const padSlots = a => Array.from({length:9}, (_, i) => a[i] || 0);
@@ -614,36 +550,6 @@ function hpBar(c){
 const NATIVE = e => e.src === 'SRD' || e.src === 'Quick' || e.src === 'Homebrew';
 const srcTag = e => e && e.src === 'Homebrew' ? '<span class="src brew" title="Made by you in Homebrew">Homebrew</span>' : e ? `<span class="src ${e.src === 'SRD' ? 'srd' : e.src === 'Quick' ? 'quick' : ''}" title="${e.src === 'Quick' ? 'Short table summary written for this tool' : e.src === 'SRD' ? 'System Reference Document 5.2.1 (CC-BY-4.0)' : 'Imported by you'}">${esc(e.src === 'Quick' ? 'Summary' : e.src)}</span>` : '';
 
-/* ---- inventory model: an item keeps its own fields; anything missing is read from the library entry ---- */
-/* any category the pack does not know (hand-written files, other tools, old names) lands in a real group, never nowhere */
-function libCat(e){
-  if (!e) return '';
-  const o = e.o, t = String(o.cat || o.type || '').toLowerCase();
-  if (e.src === 'Homebrew' && o.hw) return 'Weapons';
-  if (e.cat === 'items' || e.src !== 'SRD' && e.cat !== 'equipment'){
-    if (/potion|scroll|^p$|^sc/.test(t) || /^potion|^spell scroll/i.test(e.n)) return 'Potions & Consumables';
-    return 'Magic Items';
-  }
-  if (o.dmg || /weapon/.test(t)) return 'Weapons';
-  if (o.acb !== undefined || /armor|shield/.test(t)) return 'Armor & Shields';
-  if (/ammunition/.test(t)) return 'Ammunition';
-  if (/tool|gaming|instrument/.test(t)) return 'Tools & Kits';
-  if (/potion|poison|acid|alchemist|oil|antitoxin|healer/i.test(e.n)) return 'Potions & Consumables';
-  return 'Adventuring Gear';
-}
-function libRar(e){
-  const r = e?.o?.rar || e?.o?.rarity; if (!r || r === 'none') return '';
-  return /varies|\(/i.test(r) ? r.replace(/\s*\(.*$/, '').replace(/^Rarity /, '') : title(r);
-}
-const libAtt = e => !!(e && (e.o.att || e.o.reqAttune));
-function itemInfo(it){
-  const e = it.custom ? null : findGear(it.n), o = e?.o || {}, a = armorOf(it);
-  return {e,
-    cat: invCat(it.cat || (a && !e?.cat?.startsWith('item') && e?.cat !== 'items' ? 'Armor & Shields' : !e && !a && weaponOf(it) ? 'Weapons' : libCat(e)) || 'Adventuring Gear'),
-    type: it.type || (e ? String(o.cat || title(String(o.type || '').split('|')[0] || '')).replace(/ies$/, 'y').replace(/([^s])s$/, '$1') : ''),
-    rar: it.rar ?? libRar(e), att: it.att ?? libAtt(e), wt: it.wt ?? o.wt ?? o.weight ?? 0,
-    val: it.val || o.cost || '', armor: !!a};
-}
 const itemName = ({it, info}) => info.e ? `<button type="button" class="xref invLink" data-act="detailId" data-arg="${esc(info.e.id)}">${esc(it.n)}</button>`
   : it.desc ? `<button type="button" class="xref invLink" data-act="readItem" data-arg="${esc(it.n)}">${esc(it.n)}</button>` : `<b>${esc(it.n)}</b>`;
 const attuneSlots = () => 3;
@@ -1188,7 +1094,6 @@ function showDetail(name){
   if (e) return showEntry(e);
   modal(`<div class="head"><h2>${esc(name)}</h2><span class="spacer"></span>${closeBtn()}</div><p class="muted">This isn't in the library yet. The SRD covers the core rules; you can import more sources from <b>Library → Import & offline</b>.</p>`);
 }
-const findGear = n => find(n, 'equipment') || find(n, 'items');
 
 /* ================================================================== 5etools import */
 const MAP5 = {spell:'spells', feat:'feats', race:'species', subrace:'species', background:'backgrounds', item:'items', baseitem:'equipment', itemGroup:'items', magicvariant:'items',
