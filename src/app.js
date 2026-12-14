@@ -2,6 +2,9 @@ import {$, $$, esc, mod, fmt, profFor, uid, clamp, norm, toTxt, txt5, title, red
 import {ABIL, ABIL_ID, PORTRAITS, ALIGN, XP_TABLE, SPELL_AB, ICON_BOOK} from './costanti.js';
 import {rollExpr, d20, takeTrace, MAX_DICE} from './dadi.js';
 import {curlLeaf} from './curl.js';
+import {servizi} from './servizi.js';
+import {srdClass, clsInfo, speciesInfo, bgInfo, hdSize, multi, classList, asClass, hasClass, classLabel, shortSub, subsFor, mcNeed, mcMeets, mcProf, hdPools, hdText, subclassOf} from './regole/classi.js';
+import {SKILLS, skillBonus, saveBonus, hasFeat, initBonus, passive} from './regole/abilita.js';
 import {G, KEY, PREF, sampleChars, isObj, objOr, toNum, LIM, intIn, objList, txtList, hpMax, fixup, INV_CAT_HINTS, invCat} from './stato.js';
 import {SRD, DND, EXT, QUICK, CATS, CAT_NAME, PRI, ALL, buildIndex, srdEntries, quickEntries, find, quickFor, byId, crStr} from './libreria.js';
 import {tag5, r5, prose5} from './entries5.js';
@@ -129,58 +132,12 @@ async function load(){
 const active = () => G.chars.find(c => c.id === G.activeId) || G.chars[0];
 
 /* ================================================================== rules helpers */
-const srdClass = c => (SRD.classes || []).find(k => k.n === c.class);
-const clsInfo = c => srdClass(c) || QUICK.classes.find(k => k.n === c.class) || brewClass(c.class) || {};
-const speciesInfo = c => (find(c.species, 'species') || {}).o || {};
-const bgInfo = c => (find(c.background, 'backgrounds') || {}).o || {};
-const hdSize = c => clsInfo(c).hd || 8;
 
 /* multiclassing: c.class and c.subclass are the first class, c.level the total; c.multi holds the other classes */
-const multi = c => c.multi || [];
-function classList(c){
-  const rest = multi(c);
-  return [{class:c.class, subclass:c.subclass || '', level:Math.max(1, c.level - rest.reduce((t, m) => t + m.level, 0)), main:true}, ...rest.map((m, i) => ({...m, i}))];
-}
-const asClass = (c, e) => ({...c, class:e.class, subclass:e.subclass || '', level:e.level, multi:[]});
-const hasClass = (c, n) => classList(c).some(e => e.class === n);
-const classLabel = (c, subs) => multi(c).length ? classList(c).map(e => `${e.class}${subs && e.subclass ? ' (' + e.subclass + ')' : ''} ${e.level}`).join(' / ') : c.class + (subs && c.subclass ? ` (${c.subclass})` : '');
-// subclass picker: every subclass the tome knows for a class (SRD, summaries, imported), stored by its short name
-const shortSub = n => String(n).replace(/^(Path|College|Circle|Oath|Warrior) of (the )?/, '').replace(/ (Domain|Patron|Sorcery)$/, '');
-function subsFor(cls){
-  const list = [...ALL.filter(e => e.cat === 'subclasses' && (e.o.cls === cls || e.o.className === cls)).map(e => e.n), ...(QUICK.classes.find(k => k.n === cls)?.subsQuick || [])];
-  return [...new Map(list.map(n => [norm(shortSub(n)), n])).values()].sort((a, b) => shortSub(a).localeCompare(shortSub(b)));
-}
 function subSelect(attrs, cls, cur){
   const list = subsFor(cls), same = n => cur && norm(shortSub(n)) === norm(shortSub(cur));
   return `<select ${attrs}><option value="">${list.length ? '— choose a subclass —' : '— none in the library —'}</option>${list.map(n => `<option value="${esc(shortSub(n))}" ${same(n) ? 'selected' : ''}>${esc(n)}</option>`).join('')}${cur && !list.some(same) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ''}<option value="__custom">Other: type its name…</option></select>`;
 }
-function mcNeed(cls){ const p = String(clsInfo({class:cls}).prim || ''); return {ids:(p.toLowerCase().match(/[a-z]+/g) || []).map(w => AB_ID[w]).filter(Boolean), any:/ or /i.test(p), text:p}; }
-const mcMeets = (c, cls) => { const r = mcNeed(cls); return !r.ids.length || (r.any ? r.ids.some(a => (c.abilities[a] || 10) >= 13) : r.ids.every(a => (c.abilities[a] || 10) >= 13)); };
-// proficiencies a class grants when it isn't your first one (SRD 5.2.1, Multiclassing)
-const mcProf = n => MC_PROF[n] ?? clsInfo({class:n}).mcProf ?? '';
-function hdPools(c){
-  const m = {}; classList(c).forEach(e => { const d = hdSize(asClass(c, e)); m[d] = (m[d] || 0) + e.level; });
-  return Object.entries(m).map(([d, n]) => ({d:+d, n, used:multi(c).length ? (c.hitDice.by?.[d] || 0) : (c.hitDice.used || 0)})).sort((a, b) => b.d - a.d);
-}
-const hdText = c => hdPools(c).map(p => `${Math.max(0, p.n - p.used)} / ${p.n} d${p.d}`).join(' · ');
-function subclassOf(c){
-  if (!c.subclass) return null;
-  const q = norm(c.subclass);
-  const srd = (srdClass(c)?.subs || []).find(s => norm(s.n) === q || norm(s.n).includes(q));
-  if (srd) return {...srd, src:'SRD 5.2.1'};
-  const quick = QUICK.subclasses.find(s => norm(s.n) === q);
-  if (quick) return {...quick, src:quick.srcBook};
-  const ext = EXT.find(e => e.cat === 'subclasses' && (norm(e.n) === q || norm(e.o.shortName) === q || norm(shortSub(e.n)) === q));
-  if (ext?.src === 'Homebrew') return {...ext.o, src:'Homebrew'};
-  if (ext) return {n:ext.n, src:ext.src, ext};
-  return null;
-}
-const SKILLS = DND.SKILLS || [];
-function skillBonus(c, s){ const p = profFor(c.level), lv = c.skills?.[s.id] || 0; return mod(c.abilities[s.ab]) + (lv === 1 ? p : lv === 2 ? 2 * p : 0); }
-function saveBonus(c, ab){ return mod(c.abilities[ab]) + (c.saves?.[ab] ? profFor(c.level) : 0); }
-const hasFeat = (c, n) => (c.feats || []).some(f => norm(f.n) === norm(n));
-const initBonus = c => mod(c.abilities.dex) + (hasFeat(c, 'Alert') ? profFor(c.level) : 0) + (+c.initBonus || 0);
-const passive = (c, id) => 10 + skillBonus(c, SKILLS.find(s => s.id === id));
 
 const ARMORS = (SRD.equipment || []).filter(e => e.acb !== undefined);
 const WEAPONS = (SRD.equipment || []).filter(e => e.dmg);
@@ -1440,6 +1397,7 @@ function spellFxHigher(o){
   return f.up ? `The ${what} increases by ${f.up} for each spell slot level above ${o.lv}.` : '';
 }
 const brewClass = n => BREW_ITEMS.find(it => it.cat === 'classes' && it.o.n === n)?.o;
+servizi.brewClass = brewClass;   // registrata per le regole (src/regole/classi.js)
 async function saveBrew(){
   brewStamp();
   try { await IDB.put(brewPack()); } catch (e) { toast('This browser blocked storage, so your homebrew lasts only until you close the page.'); }
