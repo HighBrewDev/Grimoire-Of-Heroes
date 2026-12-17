@@ -1,7 +1,7 @@
 // Strumenti comuni della suite: server locale, apertura dell'app isolata, scorciatoie per l'interfaccia.
 // Nessuna richiesta esce da localhost: config.js è sostituito con una configurazione vuota (modalità "solo questo dispositivo")
 // e ogni altro host viene bloccato. Math.random è sostituito da un generatore con seme fisso.
-const {spawn} = require('child_process');
+const {spawn, execSync} = require('child_process');
 const path = require('path');
 const net = require('net');
 const assert = require('assert');
@@ -13,10 +13,18 @@ const KEY = 'grimoire-heroes-v1', PREF = 'grimoire-prefs-v1';
 function freePort(){
   return new Promise(res => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 }
-// GRIMOIRE_DIR=dist serve la build di Vite invece dei file sorgente (npm run test:build)
+// L'app ha componenti Svelte, che vanno compilati: i test girano sempre sulla build di Vite.
+// Senza GRIMOIRE_DIR la suite costruisce il sito in dist-test e lo serve (GRIMOIRE_SKIP_BUILD=1 riusa quello già pronto);
+// con GRIMOIRE_DIR=dist serve una cartella già costruita (npm run test:build).
+function sitoDaServire(){
+  if (process.env.GRIMOIRE_DIR) return path.resolve(ROOT, process.env.GRIMOIRE_DIR);
+  const out = path.join(ROOT, 'dist-test');
+  if (!process.env.GRIMOIRE_SKIP_BUILD) execSync('npx vite build', {cwd:ROOT, stdio:'ignore', env:{...process.env, GRIMOIRE_OUT:'dist-test'}});
+  return out;
+}
 async function startServer(){
   const port = await freePort();
-  const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {cwd:process.env.GRIMOIRE_DIR ? path.resolve(ROOT, process.env.GRIMOIRE_DIR) : ROOT, stdio:'ignore'});
+  const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {cwd:sitoDaServire(), stdio:'ignore'});
   const base = `http://localhost:${port}/`;
   for (let i = 0; i < 100; i++){
     try { const r = await fetch(base + 'manifest.webmanifest'); if (r.ok) break; } catch (e) {}
