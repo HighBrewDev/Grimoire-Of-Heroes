@@ -2,13 +2,14 @@
 // Il codice dell'app è ancora negli <script> classici di index.html: Vite li lascia intatti. I file statici
 // elencati sotto sono copiati tali e quali in dist/.
 import {defineConfig} from 'vite';
+import {svelte} from '@sveltejs/vite-plugin-svelte';
 import {cpSync, existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 
 // Tutti i file classici nella radice (srd.js, config.js, style.css, sw.js, aspetto.js, effetti.js, legal.html...)
 // entrano nella build senza elencarli; index.html lo gestisce Vite. Le cartelle statiche sono elencate.
 // L'HTML singolo si costruisce in una seconda cartella (GRIMOIRE_OUT) con i moduli a richiesta dentro il bundle (GRIMOIRE_SINGLE): da disco non ci sono altri file da caricare.
 const OUT = process.env.GRIMOIRE_OUT || 'dist';
-const NON_SITO = new Set(['node_modules', 'dist', 'dist-s', 'dist-single', 'docs', 'tests', 'scripts', 'src', 'supabase']);
+const NON_SITO = new Set(['node_modules', 'dist', 'dist-s', 'dist-single', 'dist-test', 'docs', 'tests', 'scripts', 'src', 'supabase']);
 const statici = () => [
   ...readdirSync('.').filter(f => f !== 'index.html' && /\.(js|css|html|webmanifest)$/.test(f)),
   '.nojekyll',
@@ -28,7 +29,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     rollupOptions: {output: {assetFileNames: '[name][extname]', inlineDynamicImports: !!process.env.GRIMOIRE_SINGLE}},
   },
-  plugins: [{
+  plugins: [svelte(), {
     // Per ora il sito è ancora quello di oggi: link e script classici restano com'è scritto nell'HTML
     // (Vite altrimenti li riscriverebbe: icons/ appiattite, CSS rinominato e minificato, avvisi su config.js).
     // Quando arriverà il primo modulo (<script type="module">) quel tag passerà normalmente da Vite.

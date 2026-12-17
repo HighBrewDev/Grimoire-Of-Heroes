@@ -3,6 +3,10 @@ import {ABIL, ABIL_ID, PORTRAITS, ALIGN, XP_TABLE, SPELL_AB, ICON_BOOK} from './
 import {rollExpr, d20, takeTrace, MAX_DICE} from './dadi.js';
 import {curlLeaf} from './curl.js';
 import {servizi} from './servizi.js';
+import {datiFonte} from './ui/fonte.js';
+import {monta, applica} from './ui/montaggio.js';
+import {vistaLista} from './ui/libreria/vista.svelte.js';
+import ListaLibreria from './ui/libreria/ListaLibreria.svelte';
 import {slotsFor, isCaster, fixedPrep, isPrepared, prepCount, prepBlock, abFor, spellAb} from './regole/incantesimi.js';
 import {findGear, libCat, libRar, libAtt, ARMORS, WEAPONS, hasWords, wordsOf, baseOf, armorOf, weaponOf, magicPlus, bnd, itemStats, isEq, isLive, itemInfo} from './regole/oggetti.js';
 import {acParts, getAC} from './regole/armatura.js';
@@ -495,7 +499,7 @@ function hpBar(c){
   return `<div class="hpBar ${cur <= E / 2 ? 'low' : ''}${E < base ? ' cutMax' : E > base ? ' upMax' : ''}"><i style="width:${pc(cur)}"></i>${extra}</div>`;
 }
 const NATIVE = e => e.src === 'SRD' || e.src === 'Quick' || e.src === 'Homebrew';
-const srcTag = e => e && e.src === 'Homebrew' ? '<span class="src brew" title="Made by you in Homebrew">Homebrew</span>' : e ? `<span class="src ${e.src === 'SRD' ? 'srd' : e.src === 'Quick' ? 'quick' : ''}" title="${e.src === 'Quick' ? 'Short table summary written for this tool' : e.src === 'SRD' ? 'System Reference Document 5.2.1 (CC-BY-4.0)' : 'Imported by you'}">${esc(e.src === 'Quick' ? 'Summary' : e.src)}</span>` : '';
+const srcTag = e => { const d = datiFonte(e); return d ? `<span class="${d.cls}" title="${d.title}">${esc(d.testo)}</span>` : ''; };
 
 const itemName = ({it, info}) => info.e ? `<button type="button" class="xref invLink" data-act="detailId" data-arg="${esc(info.e.id)}">${esc(it.n)}</button>`
   : it.desc ? `<button type="button" class="xref invLink" data-act="readItem" data-arg="${esc(it.n)}">${esc(it.n)}</button>` : `<b>${esc(it.n)}</b>`;
@@ -955,9 +959,8 @@ const crNum = v => { if (v && typeof v === 'object') v = v.cr; if (typeof v === 
 function renderLibList(){
   const box = $('#libList'); if (!box) return;
   const list = libFiltered(), max = 400;
-  box.innerHTML = list.slice(0, max).map(e => `<button type="button" role="option" data-act="libPick" data-arg="${esc(e.id)}" aria-selected="${e.id === G.libSel}"><span>${esc(e.n)}</span> ${e.src !== 'SRD' ? srcTag(e) : ''}<span class="k">${esc(e.k || '')}</span></button>`).join('') +
-    (list.length > max ? `<p class="muted" style="padding:8px 10px">${list.length - max} more: refine your search.</p>` : '') +
-    (!list.length ? '<p class="muted" style="padding:8px 10px">Nothing matches.</p>' : '');
+  vistaLista.righe = list.slice(0, max); vistaLista.selezionato = G.libSel; vistaLista.oltre = Math.max(0, list.length - max); vistaLista.vuoto = !list.length;
+  monta(ListaLibreria, box); applica();
 }
 
 /* ---- entry rendering ---- */
@@ -3702,8 +3705,7 @@ const ACT = {
   wear(i){ ACT.equip(i); },
   addXP(v){ mut(c => c.xp = intIn((c.xp || 0) + +v, c.xp || 0, 0, LIM.xp), false); },
   libCat(id){ G.libCat = id; G.libQ = ''; G.libF = {}; G.libSel = null; save(); renderPage(); },
-  libPick(id){ G.libSel = id; const d = $('#libDetail'); d.innerHTML = entryCard(byId(id)); $$('#libList [aria-selected="true"]').forEach(b => b.setAttribute('aria-selected', 'false'));
-    const b = $(`#libList [data-arg="${CSS.escape(id)}"]`); if (b) b.setAttribute('aria-selected', 'true');
+  libPick(id){ G.libSel = id; const d = $('#libDetail'); d.innerHTML = entryCard(byId(id)); vistaLista.selezionato = id; applica();
     if (matchMedia('(max-width:980px)').matches) d.scrollIntoView({behavior:'smooth', block:'start'}); },
   async importUrl(){ const u = $('#imp_url').value.trim(); if (!u) return;
     try { const r = await fetch(u); if (!r.ok) throw new Error(r.status); const n = await importJSON(await r.text(), u.split('/').pop().replace(/\.json.*$/i, '')); if (n){ buildIndex(); toast(`Imported ${n} entries.`); renderPage(); } }
