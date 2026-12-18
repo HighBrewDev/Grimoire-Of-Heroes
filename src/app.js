@@ -5,8 +5,10 @@ import {curlLeaf} from './curl.js';
 import {servizi} from './servizi.js';
 import {datiFonte} from './ui/fonte.js';
 import {monta, applica} from './ui/montaggio.js';
-import {vistaLista, vistaSchede} from './ui/libreria/vista.svelte.js';
+import {vistaLista, vistaSchede, vistaBarra} from './ui/libreria/vista.svelte.js';
 import SchedeLibreria from './ui/libreria/SchedeLibreria.svelte';
+import BarraLibreria from './ui/libreria/BarraLibreria.svelte';
+import {filtriLibreria} from './ui/libreria/filtri.js';
 import ListaLibreria from './ui/libreria/ListaLibreria.svelte';
 import {slotsFor, isCaster, fixedPrep, isPrepared, prepCount, prepBlock, abFor, spellAb} from './regole/incantesimi.js';
 import {findGear, libCat, libRar, libAtt, ARMORS, WEAPONS, hasWords, wordsOf, baseOf, armorOf, weaponOf, magicPlus, bnd, itemStats, isEq, isLive, itemInfo} from './regole/oggetti.js';
@@ -396,7 +398,7 @@ function renderPage(){
 }
 function afterRender(){
   if (G.chapter === 'spells') spellSearch($('#spell_q')?.value || '');
-  if (G.chapter === 'library'){ renderLibTabs(); renderLibList(); }
+  if (G.chapter === 'library'){ renderLibTabs(); renderLibBar(); renderLibList(); }
   if (G.chapter === 'pack') gearSearch();
 }
 
@@ -925,17 +927,9 @@ chronicle(c){
 workshop(){ return workshopHTML(); },
 npcs(){ return npcsHTML(); },
 library(){
-  const f = G.libF;
-  const srcs = [...new Set(ALL.filter(e => e.cat === G.libCat).map(e => e.src))];
-  let filters = '';
-  if (G.libCat === 'spells') filters = `<select id="lf_lv" data-lib="lv" aria-label="Spell level"><option value="">All levels</option>${[0,1,2,3,4,5,6,7,8,9].map(n => opt(n, f.lv, n ? 'Level ' + n : 'Cantrips')).join('')}</select>
-    <select id="lf_cls" data-lib="cls" aria-label="Class list"><option value="">All classes</option>${(SRD.classes || []).filter(k => k.sp).map(k => opt(k.n, f.cls)).join('')}</select>`;
-  if (G.libCat === 'monsters') filters = `<select id="lf_cr" data-lib="cr" aria-label="Challenge rating"><option value="">Any CR</option>${['0-1','2-4','5-10','11-16','17-30'].map(r => opt(r, f.cr, 'CR ' + r)).join('')}</select>`;
-  if (G.libCat === 'items') filters = `<select id="lf_rar" data-lib="rar" aria-label="Rarity"><option value="">Any rarity</option>${['Common','Uncommon','Rare','Very Rare','Legendary','Artifact','Varies'].map(r => opt(r, f.rar)).join('')}</select>`;
-  if (srcs.length > 1) filters += `<select id="lf_src" data-lib="src" aria-label="Source"><option value="">All sources</option>${srcs.map(s => opt(s, f.src, s === 'Quick' ? 'Summaries' : s)).join('')}</select>`;
   return `<div class="libTabs" id="libTabs" role="tablist"></div>
   ${G.libCat === 'import' ? importPane() : `
-  <div class="libBar"><label class="sr" for="lib_q">Search</label><input type="search" id="lib_q" value="${esc(G.libQ)}" placeholder="Search ${esc(CAT_NAME[G.libCat] || '')}…">${filters}</div>
+  <div class="libBar" id="libBar"></div>
   <div class="libGrid"><div class="libList" id="libList" role="listbox" aria-label="${esc(CAT_NAME[G.libCat] || '')}"></div><div class="libDetail card" id="libDetail">${G.libSel && byId(G.libSel) ? entryCard(byId(G.libSel)) : '<p class="muted">Choose an entry to read it here.</p>'}</div></div>`}`;
 },
 };
@@ -956,6 +950,12 @@ function libFiltered(){
   return list;
 }
 const crNum = v => { if (v && typeof v === 'object') v = v.cr; if (typeof v === 'number') return v; const m = String(v || '').match(/^(\d+)\/(\d+)$/); return m ? m[1] / m[2] : +v || 0; };
+function renderLibBar(){
+  const box = $('#libBar'); if (!box) return;
+  vistaBarra.q = G.libQ; vistaBarra.segnaposto = `Search ${CAT_NAME[G.libCat] || ''}…`;
+  vistaBarra.filtri = filtriLibreria({cat:G.libCat, f:G.libF, fonti:[...new Set(ALL.filter(e => e.cat === G.libCat).map(e => e.src))], classiIncantatrici:(SRD.classes || []).filter(k => k.sp).map(k => k.n)});
+  monta(BarraLibreria, box); applica();
+}
 function renderLibTabs(){
   const box = $('#libTabs'); if (!box) return;
   vistaSchede.schede = CATS.filter(k => ALL.some(e => e.cat === k.id)).map(k => ({id:k.id, t:k.t, n:ALL.filter(e => e.cat === k.id).length}));

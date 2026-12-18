@@ -1,6 +1,6 @@
 // Grimoire of Heroes · offline cache. The app shell is served from the cache at once and refreshed in the
 // background, so the tome opens without a connection. Opening the page takes the new version at once when the network is quick, the cached one otherwise.
-const CACHE = 'grimoire-ds1217a';
+const CACHE = 'grimoire-ds1218a';
 
 
 const SHELL = ['./', 'index.html', 'style.css', 'srd.js', 'dnd.js', 'aspetto.js', 'effects/effects.css', 'effects/effects.js', 'effects/dice3d.js', 'effects/vassoio.js', 'effects/critico.js', 'effects/moneta.js', 'effects/fisica.js', 'src/main.js', 'src/app.js', 'src/util.js', 'src/costanti.js', 'src/dadi.js', 'src/curl.js', 'src/entries5.js', 'src/libreria.js', 'src/stato.js', 'src/servizi.js', 'src/regole/classi.js', 'src/regole/abilita.js', 'src/regole/oggetti.js', 'src/regole/armatura.js', 'src/regole/incantesimi.js', 'src/tabelle5.js', 'src/tabelle-hb.js', 'src/tabelle-regole.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
